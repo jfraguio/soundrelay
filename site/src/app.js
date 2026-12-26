@@ -51,7 +51,18 @@ const els = {
   bannerTitle: $('banner-title'),
   bannerBody: $('banner-body'),
   bannerAction: $('banner-action'),
+  debugPanel: $('debug-panel'),
+  debugOutput: $('debug-output'),
+  debugCopy: $('debug-copy'),
 };
+
+const DEBUG = (() => {
+  try {
+    return new URLSearchParams(window.location.search).has('debug');
+  } catch {
+    return false;
+  }
+})();
 
 /* ------------------------------------------------------------------ */
 /* Estado                                                              */
@@ -473,6 +484,39 @@ function formatDb(db) {
   return `${db.toFixed(1).replace('.', ',').replace('-', '−')} dBFS`;
 }
 
+function formatMs(seconds) {
+  if (!Number.isFinite(seconds)) return '—';
+  return `${(seconds * 1000).toFixed(1).replace('.', ',')} ms`;
+}
+
+function platformSummary() {
+  const p = state.platform;
+  const osNames = {
+    ios: 'iOS/iPadOS',
+    android: 'Android',
+    macos: 'macOS',
+    windows: 'Windows',
+    linux: 'Linux',
+    chromeos: 'ChromeOS',
+    other: 'Sistema desconocido',
+  };
+  const browserNames = {
+    chrome: 'Chrome',
+    edge: 'Edge',
+    opera: 'Opera',
+    samsung: 'Samsung Internet',
+    firefox: 'Firefox',
+    safari: 'Safari',
+    other: 'Navegador desconocido',
+  };
+  const osVersion =
+    p.osMajor != null ? ` ${p.osMajor}${p.osMinor != null ? `.${p.osMinor}` : ''}` : '';
+  const browserVersion = p.browserMajor != null ? ` ${p.browserMajor}` : '';
+  return `${osNames[p.os] ?? osNames.other}${osVersion} · ${browserNames[p.browser] ?? browserNames.other}${browserVersion} · ${
+    p.isMobile ? 'móvil' : 'escritorio'
+  }`;
+}
+
 function buildStatus(view) {
   const { inputs, inputLabel, zoomDetected, usingZoom, permissionReady } = view;
 
@@ -818,6 +862,49 @@ function paintLatency(view) {
   els.latencyValue.title = latency.title;
 }
 
+function buildDebugReport(view = computeView()) {
+  const metrics = liveMetrics();
+  const level = state.listening ? engine.getLevel() : null;
+  const caps = state.env.capabilities;
+  const yesNo = (value) => (value ? 'sí' : 'no');
+  const outputText =
+    view.plan.sink === 'system'
+      ? 'sistema'
+      : view.selectedOutput
+        ? `${deviceLabel(view.selectedOutput, 'audiooutput')} [${view.selectedOutput.deviceId}]`
+        : 'sin reconocer';
+  const errorText = state.error
+    ? `${state.error.code} (${state.error.rawName ?? ''} ${state.error.rawMessage ?? ''})`.trim()
+    : 'ninguno';
+  const lines = [
+    `SoundRelay ${APP_VERSION} · ${platformSummary()}`,
+    `URL: ${window.location.href}`,
+    `Permiso: ${state.permission} · detectado=${yesNo(state.scanned)} · listo=${yesNo(view.permissionReady)}`,
+    `Estado: ${state.listening ? 'escuchando' : state.starting ? 'iniciando' : state.busy ? 'buscando' : 'detenido'} · error=${errorText}`,
+    `APIs: getUserMedia=${yesNo(state.env.hasGetUserMedia)} · AudioContext=${yesNo(state.env.hasAudioContext)} · ctx.setSinkId=${yesNo(caps.audioContextSetSinkId)} · audio.setSinkId=${yesNo(caps.mediaElementSetSinkId)} · selectAudioOutput=${yesNo(caps.selectAudioOutput)} · audioSession=${yesNo(caps.audioSession)}`,
+    `Ruta: ${view.plan.engine} + ${view.plan.sink} (${view.plan.reason}) · limitación=${view.plan.limitation} · salidas concretas=${view.plan.selectableOutputs.length}`,
+    `Entrada seleccionada: ${view.selectedInput ? `${view.selectedInputLabel} [${view.selectedInput.deviceId}]` : '—'}`,
+    `Entrada activa: ${view.displayedInput ? `${view.inputLabel} [${view.displayedInput.deviceId}]` : '—'} · usandoZoom=${yesNo(view.usingZoom)}`,
+    `Salida: ${outputText} · preferencia=${state.savedOutputId || 'auto'}`,
+    `AudioContext: ${metrics ? `state=${metrics.contextState} · sampleRate=${metrics.sampleRate} · baseLatency=${formatMs(metrics.baseLatency)} · outputLatency=${formatMs(metrics.outputLatency)}` : 'sin sesión'}`,
+    `sinkId: contexto=${metrics?.contextSinkId ?? '—'} · elemento=${metrics?.elementSinkId ?? '—'} · elementPaused=${metrics?.elementPaused ?? '—'}`,
+    `Pista: ${metrics?.trackLabel || '—'} · settings=${metrics?.trackSettings ? JSON.stringify(metrics.trackSettings) : '—'}`,
+    `Nivel: ${level ? `${formatDb(level.db)} · pico=${formatDb(level.dbPeak)}` : '—'}`,
+    'Dispositivos:',
+  ];
+  for (const device of state.devices) {
+    lines.push(
+      `  ${device.kind} | ${device.label || '(sin etiqueta)'} | ${device.deviceId || '(vacío)'}`,
+    );
+  }
+  return lines.join('\n');
+}
+
+function paintDebug(view = computeView()) {
+  if (!DEBUG) return;
+  els.debugOutput.textContent = buildDebugReport(view);
+}
+
 function render() {
   const view = computeView();
   renderStatus(view);
@@ -825,6 +912,7 @@ function render() {
   renderTransport(view);
   renderBanner(view);
   paintLatency(view);
+  paintDebug(view);
   if (!state.listening) resetMeterDom();
   return view;
 }
@@ -883,7 +971,9 @@ function startMeter() {
     const now = performance.now();
     if (now - lastLatencyPaint > 600) {
       lastLatencyPaint = now;
-      paintLatency(computeView());
+      const view = computeView();
+      paintLatency(view);
+      paintDebug(view);
     }
 
     state.meterRaf = requestAnimationFrame(tick);
@@ -1286,6 +1376,13 @@ function bindEvents() {
     if (type) void handleBannerAction(type);
   });
 
+  if (DEBUG) {
+    els.debugPanel.hidden = false;
+    els.debugCopy.addEventListener('click', () => {
+      void copyDebugReport();
+    });
+  }
+
   if (state.env.hasMediaDevices) {
     navigator.mediaDevices.addEventListener?.('devicechange', handleDeviceChange);
   }
@@ -1319,6 +1416,35 @@ function bindEvents() {
       render();
     }
   });
+}
+
+async function copyDebugReport() {
+  const text = els.debugOutput.textContent || '';
+  let copied = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch {
+    copied = false;
+  }
+  if (!copied) {
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(els.debugOutput);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+  }
+  els.debugCopy.textContent = copied ? 'Copiado ✓' : 'Selecciona el texto';
+  window.setTimeout(() => {
+    els.debugCopy.textContent = 'Copiar';
+  }, 2200);
 }
 
 async function boot() {

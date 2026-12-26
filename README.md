@@ -184,7 +184,9 @@ Parámetros de URL para pruebas: `?route=auto` (por defecto), `?route=direct`,
 
 Para soporte técnico, `window.soundrelayDiagnostics()` devuelve el estado completo
 (plataforma, APIs, ruta, dispositivos, pista activa, `sinkId`, latencia y error) como
-objeto en la consola del navegador.
+objeto en la consola del navegador. En móvil, abre `https://fraguio.com/soundrelay/?debug=1`
+para ver ese mismo diagnóstico en pantalla y copiarlo con el botón «Copiar». El panel de
+diagnóstico solo aparece con `?debug=1`; la interfaz normal no lo muestra.
 
 ## Estado y verificación
 
