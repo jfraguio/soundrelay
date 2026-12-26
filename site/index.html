@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-theme="dark">
+<html lang="es" data-theme="volca">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -8,7 +8,7 @@
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#0a0c0a" />
+    <meta name="theme-color" content="#0d0b0a" />
     <meta name="color-scheme" content="dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -17,287 +17,113 @@
       name="description"
       content="Escucha en directo por el altavoz de tu móvil el audio que llega de un Zoom G2 Four por USB-C. Todo ocurre en tu navegador."
     />
-    <title>SoundRelay · Escucha tu Zoom G2 Four en directo</title>
+    <title>SoundRelay · Volca → Zoom → USB</title>
     <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
-    <div class="backdrop" aria-hidden="true">
-      <div class="backdrop__glow backdrop__glow--one"></div>
-      <div class="backdrop__glow backdrop__glow--two"></div>
-      <div class="backdrop__grid"></div>
-    </div>
+    <div class="stage">
+      <main class="device" aria-labelledby="app-title">
+        <section class="panel">
+          <span class="screw screw--tl" aria-hidden="true"></span>
+          <span class="screw screw--tr" aria-hidden="true"></span>
+          <span class="screw screw--bl" aria-hidden="true"></span>
+          <span class="screw screw--br" aria-hidden="true"></span>
 
-    <div id="app" class="app" data-mode="idle">
-      <header class="topbar">
-        <a class="brand" href="./" aria-label="SoundRelay, inicio">
-          <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-            <rect x="1" y="1" width="30" height="30" rx="9" fill="currentColor" />
-            <path
-              d="M6.5 19.5h4.2l2.1-8.6 3.4 12 2.9-8.2 1.5 4.8h4.9"
-              fill="none"
-              stroke="#0a0c0a"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span class="brand__name">SoundRelay</span>
-        </a>
-        <button id="open-settings" class="ghost-button" type="button" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-            <circle cx="15" cy="7" r="2.3" />
-            <circle cx="9" cy="17" r="2.3" />
-          </svg>
-          <span>Dispositivos</span>
-        </button>
-      </header>
-
-      <main class="stage">
-        <section id="zoom-card" class="zoom-card" data-tone="idle" aria-labelledby="zoom-heading">
-          <div class="zoom-card__top">
-            <div class="zoom-card__identity">
-              <span class="eyebrow">Entrada · USB-C</span>
-              <h1 id="zoom-heading">Zoom G2 Four</h1>
+          <header class="panel__head">
+            <div class="brand">
+              <span class="brand__led" aria-hidden="true"></span>
+              <h1 id="app-title" class="brand__name">SoundRelay</h1>
+              <span class="brand__sub">USB monitor</span>
             </div>
-            <span id="zoom-chip" class="chip" data-tone="idle">
-              <span class="chip__dot" aria-hidden="true"></span>
-              <span id="zoom-chip-text">Sin detectar</span>
-            </span>
-          </div>
-          <p id="zoom-detail" class="zoom-card__detail" aria-live="polite">
-            Conecta el Zoom por USB-C y pulsa Iniciar escucha.
-          </p>
+            <span class="panel__tag" aria-hidden="true">Volca → Zoom → USB</span>
+          </header>
 
-          <div class="chain" aria-hidden="true">
-            <span class="chain__node">Volca</span>
-            <span class="chain__link"><span class="chain__pulse"></span></span>
-            <span class="chain__node chain__node--zoom">Zoom G2 Four</span>
-            <span class="chain__link"><span class="chain__pulse"></span></span>
-            <span id="chain-output" class="chain__node chain__node--out">Altavoz</span>
+          <div class="panel__grid">
+            <section id="zoom-status" class="status" aria-label="Estado del Zoom" data-tone="idle">
+              <span class="panel__label">Zoom G2 Four</span>
+              <div class="status__main">
+                <span id="zoom-led" class="status__led" data-tone="idle" aria-hidden="true"></span>
+                <span id="zoom-chip-text" class="status__title">Sin detectar</span>
+              </div>
+              <p id="zoom-detail" class="status__detail" aria-live="polite">
+                Pulsa PLAY para detectar el Zoom.
+              </p>
+            </section>
+
+            <section class="controls" aria-label="Entrada y salida de audio">
+              <div class="control">
+                <label class="panel__label" for="input-select">Entrada</label>
+                <div class="select-wrap">
+                  <select id="input-select"></select>
+                </div>
+              </div>
+              <div class="control">
+                <label class="panel__label" for="output-select">Salida</label>
+                <div class="select-wrap">
+                  <select id="output-select"></select>
+                </div>
+              </div>
+            </section>
+
+            <section class="transport" aria-label="Escucha">
+              <div class="transport__knob">
+                <button
+                  id="primary-button"
+                  class="play-knob"
+                  type="button"
+                  data-mode="start"
+                  aria-label="Iniciar escucha"
+                  aria-pressed="false"
+                >
+                  <span class="play-knob__icon" aria-hidden="true">
+                    <svg class="icon icon--play" viewBox="0 0 24 24" focusable="false">
+                      <path d="M8.6 5.2v13.6a.7.7 0 0 0 1.07.6l11-6.8a.7.7 0 0 0 0-1.2l-11-6.8a.7.7 0 0 0-1.07.6Z" />
+                    </svg>
+                    <svg class="icon icon--stop" viewBox="0 0 24 24" focusable="false">
+                      <rect x="6.5" y="6.5" width="11" height="11" rx="1.8" />
+                    </svg>
+                    <svg class="icon icon--spin" viewBox="0 0 24 24" focusable="false">
+                      <circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="34 19" />
+                    </svg>
+                  </span>
+                  <span id="primary-label" class="play-knob__label" aria-hidden="true">PLAY</span>
+                </button>
+              </div>
+              <span id="primary-caption" class="transport__caption" aria-hidden="true">Escuchar</span>
+            </section>
+          </div>
+
+          <div id="banner" class="banner" role="alert" hidden>
+            <div class="banner__text">
+              <p id="banner-title" class="banner__title"></p>
+              <p id="banner-body" class="banner__body"></p>
+            </div>
+            <button id="banner-action" class="banner__action" type="button" hidden></button>
           </div>
         </section>
 
-        <section class="transport" aria-label="Control de escucha">
-          <div class="transport__halo" aria-hidden="true"></div>
-          <button
-            id="primary-button"
-            class="primary"
-            type="button"
-            data-mode="start"
-            aria-pressed="false"
-          >
-            <span class="primary__icon" aria-hidden="true">
-              <svg class="icon icon--play" viewBox="0 0 24 24" focusable="false">
-                <path d="M8.2 5.4v13.2a.8.8 0 0 0 1.22.68l10.4-6.6a.8.8 0 0 0 0-1.36L9.42 4.72A.8.8 0 0 0 8.2 5.4Z" />
-              </svg>
-              <svg class="icon icon--stop" viewBox="0 0 24 24" focusable="false">
-                <rect x="6.5" y="6.5" width="11" height="11" rx="2.4" />
-              </svg>
-              <svg class="icon icon--spin" viewBox="0 0 24 24" focusable="false">
-                <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="34 18" />
-              </svg>
-            </span>
-            <span class="primary__text">
-              <span id="primary-kicker" class="primary__kicker">Escucha en directo</span>
-              <span id="primary-label" class="primary__label">Iniciar escucha</span>
-            </span>
-          </button>
-          <p id="primary-hint" class="transport__hint">
-            Un toque para detectar el Zoom y empezar. Nada se sube a internet.
-          </p>
-        </section>
-
-        <section class="meter-panel" aria-label="Nivel de entrada y latencia">
-          <div class="meter-wrap">
+        <section class="keys" aria-label="Nivel de entrada">
+          <div class="keys__head">
+            <span>Nivel</span>
+            <span id="latency-value" title="Ruta de audio">Directa</span>
+          </div>
+          <div class="keys__row">
             <div id="level-bars" class="meter" aria-hidden="true"></div>
             <span id="level-db" class="meter__db">— dBFS</span>
-          </div>
-          <span id="latency-chip" class="latency-chip" title="Ruta de audio">
-            <span class="latency-chip__dot" aria-hidden="true"></span>
-            <span id="latency-value">Directa</span>
-          </span>
-        </section>
-
-        <div id="banner" class="banner" role="alert" hidden>
-          <span class="banner__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" focusable="false">
-              <path d="M12 4.2 21 19.4H3L12 4.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
-              <path d="M12 9.4v4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
-              <circle cx="12" cy="16.5" r="1.05" />
-            </svg>
-          </span>
-          <div class="banner__content">
-            <p id="banner-title" class="banner__title"></p>
-            <p id="banner-body" class="banner__body"></p>
-          </div>
-          <button id="banner-action" class="banner__action" type="button" hidden></button>
-        </div>
-
-        <section class="route-strip" aria-label="Resumen de la ruta de audio">
-          <div class="route-cell">
-            <span class="route-cell__label">Entrada</span>
-            <strong id="summary-input" class="route-cell__value">—</strong>
-          </div>
-          <div class="route-cell">
-            <span class="route-cell__label">Salida</span>
-            <strong id="summary-output" class="route-cell__value">—</strong>
-          </div>
-          <div class="route-cell route-cell--latency">
-            <span class="route-cell__label">Latencia</span>
-            <strong id="summary-latency" class="route-cell__value">—</strong>
           </div>
         </section>
       </main>
 
-      <footer class="footer">
-        <span class="footer__lock" aria-hidden="true">
-          <svg viewBox="0 0 24 24" focusable="false">
-            <rect x="5" y="10.5" width="14" height="9.5" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.7" />
-            <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-          </svg>
-        </span>
-        <span>Todo ocurre en tu navegador. El audio no se graba ni se sube.</span>
+      <footer class="foot">
+        <span>Todo ocurre en tu navegador</span>
+        <span aria-hidden="true">·</span>
+        <a href="https://fraguio.com/" rel="noreferrer">fraguio.com</a>
       </footer>
     </div>
 
-    <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title">
-      <div class="sheet__panel">
-        <header class="sheet__header">
-          <div>
-            <span class="eyebrow">Ajustes</span>
-            <h2 id="settings-title">Dispositivos</h2>
-          </div>
-          <button id="close-settings" class="icon-button" type="button" aria-label="Cerrar ajustes">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-          </button>
-        </header>
-
-        <div class="sheet__body">
-          <div class="sheet__toolbar">
-            <span id="permission-pill" class="pill" data-tone="idle">Micrófono: pendiente</span>
-            <button id="rescan-button" class="secondary-button" type="button">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M19.2 8.5A8 8 0 1 0 20 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
-                <path d="M20 5v4h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span>Volver a detectar</span>
-            </button>
-          </div>
-
-          <div id="dialog-alert" class="inline-alert" role="alert" hidden>
-            <div>
-              <p id="dialog-alert-title" class="inline-alert__title"></p>
-              <p id="dialog-alert-body" class="inline-alert__body"></p>
-            </div>
-            <button id="dialog-alert-action" class="inline-alert__action" type="button" hidden></button>
-          </div>
-
-          <p class="sheet__intro">
-            Conecta el Zoom por USB-C y deja el móvil desbloqueado. La app detecta el nombre del
-            dispositivo cuando el navegador lo permite y selecciona el altavoz interno automáticamente.
-          </p>
-
-          <div class="field">
-            <label for="input-select">Entrada de audio</label>
-            <div class="select-wrap">
-              <select id="input-select"></select>
-            </div>
-            <p id="input-help" class="field__help"></p>
-          </div>
-
-          <div class="field">
-            <label for="output-select">Salida de audio</label>
-            <div class="select-wrap">
-              <select id="output-select"></select>
-            </div>
-            <p id="output-help" class="field__help"></p>
-          </div>
-
-          <div class="field">
-            <div class="field__row">
-              <label for="volume-range">Volumen de escucha</label>
-              <output id="volume-value" class="field__value" for="volume-range">100 %</output>
-            </div>
-            <input id="volume-range" class="range" type="range" min="0" max="100" step="1" value="100" />
-            <p class="field__help">Ajusta el nivel que llega al altavoz. No modifica la señal que sale del Zoom.</p>
-          </div>
-
-          <div class="field">
-            <label for="route-select">Motor de salida</label>
-            <div class="select-wrap">
-              <select id="route-select">
-                <option value="auto">Automática (recomendada)</option>
-                <option value="direct">Directa · Web Audio</option>
-                <option value="element">Elemento &lt;audio&gt; · Safari / Firefox</option>
-                <option value="system">Salida del sistema · sin forzar</option>
-              </select>
-            </div>
-            <p id="route-help" class="field__help"></p>
-          </div>
-
-          <details id="guide-details" class="disclosure">
-            <summary>Guía para tu dispositivo</summary>
-            <div class="disclosure__content">
-              <h3 id="guide-title" class="disclosure__heading"></h3>
-              <ol id="guide-list" class="guide-list"></ol>
-            </div>
-          </details>
-
-          <details id="tone-details" class="disclosure">
-            <summary>Si suena distinto al Volca</summary>
-            <div class="disclosure__content">
-              <h3 class="disclosure__heading">Qué sale realmente por el USB del G2 Four</h3>
-              <ul class="guide-list">
-                <li>
-                  El USB envía la cadena del jack <strong>INPUT</strong> después de efectos, amp/cab
-                  y Master EQ. No es una copia directa de la salida del Volca.
-                </li>
-                <li>
-                  La entrada <strong>AUX IN</strong> va directamente a OUTPUT/PHONES y
-                  <strong>no se envía por USB</strong>. Para que el Volca salga por USB, conéctalo al
-                  INPUT de 6,35 mm.
-                </li>
-                <li>
-                  El INPUT es mono y de nivel de instrumento: baja el volumen del Volca para no
-                  saturar y elige un patch limpio o desactiva amp/cab si quieres conservar su timbre.
-                </li>
-                <li>
-                  SoundRelay no aplica EQ ni efectos: a volumen 100 % solo entrega la señal que
-                  recibe. Si el medidor llega a 0 dBFS en rojo, la señal ya viene saturada.
-                </li>
-              </ul>
-            </div>
-          </details>
-
-          <details id="diagnostics-details" class="disclosure">
-            <summary>Diagnóstico técnico</summary>
-            <div class="disclosure__content">
-              <pre id="diagnostics-output" class="diagnostics" tabindex="0"></pre>
-              <div class="disclosure__actions">
-                <button id="copy-diagnostics" class="secondary-button" type="button">Copiar informe</button>
-                <button id="reset-prefs" class="text-button" type="button">Restablecer ajustes</button>
-              </div>
-              <p id="copy-status" class="field__help" aria-live="polite"></p>
-            </div>
-          </details>
-        </div>
-
-        <footer class="sheet__footer">
-          <p class="sheet__note">Los cambios de entrada, salida y motor se aplican al iniciar la escucha.</p>
-          <button id="close-settings-footer" class="primary-small" type="button">Listo</button>
-        </footer>
-      </div>
-    </dialog>
-
     <noscript>
-      <div class="noscript">
-        SoundRelay necesita JavaScript para capturar y reproducir el audio del Zoom. Actívalo y recarga
-        la página.
-      </div>
+      <div class="noscript">SoundRelay necesita JavaScript para capturar y reproducir audio.</div>
     </noscript>
 
     <script type="module" src="./src/app.js"></script>

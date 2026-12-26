@@ -4,14 +4,12 @@ import assert from 'node:assert/strict';
 import {
   SoundRelayError,
   describeError,
-  getGuideSteps,
   getLimitationCopy,
 } from '../../site/src/messages.js';
 import { buildAudioConstraints } from '../../site/src/audio-engine.js';
 
 test('describeError traduce errores de getUserMedia', () => {
   assert.equal(describeError({ name: 'NotAllowedError', message: 'x' }).code, 'PERMISSION_DENIED');
-  assert.equal(describeError({ name: 'NotFoundError' }).code, 'NO_INPUT');
   assert.equal(describeError({ name: 'NotFoundError' }).code, 'NO_INPUT');
   assert.equal(
     describeError({ name: 'NotFoundError' }, { stage: 'capture', hadExplicitInput: true }).code,
@@ -28,7 +26,7 @@ test('describeError traduce errores de getUserMedia', () => {
 test('describeError distingue un fallo al seleccionar la salida', () => {
   const info = describeError({ name: 'NotAllowedError', message: 'gesture' }, { stage: 'output' });
   assert.equal(info.code, 'OUTPUT_ROUTE_FAILED');
-  assert.match(info.hint, /Iniciar escucha/);
+  assert.match(info.hint, /PLAY/);
 });
 
 test('describeError conserva los mensajes propios de SoundRelayError', () => {
@@ -39,10 +37,10 @@ test('describeError conserva los mensajes propios de SoundRelayError', () => {
   assert.equal(info.code, 'OUTPUT_ROUTE_FAILED');
   assert.equal(info.message, 'No se pudo usar «Altavoz» como salida.');
   assert.equal(info.hint, 'Prueba otra salida.');
-  assert.equal(info.action, 'settings');
+  assert.equal(info.action, 'retry-start');
 });
 
-test('getLimitationCopy explica Android, iOS 26 y iOS antiguo', () => {
+test('getLimitationCopy explica Android, iOS 26 y iOS antiguo con textos breves', () => {
   const android = getLimitationCopy('android-system');
   assert.equal(android.severity, 'warning');
   assert.match(android.body, /Este teléfono/);
@@ -53,19 +51,9 @@ test('getLimitationCopy explica Android, iOS 26 y iOS antiguo', () => {
 
   const iosPending = getLimitationCopy('ios-system', { permission: 'prompt' });
   assert.equal(iosPending.severity, 'warning');
-  assert.match(iosPending.body, /Iniciar escucha/);
+  assert.match(iosPending.body, /permiso/);
 
   assert.equal(getLimitationCopy('none'), null);
-});
-
-test('getGuideSteps da instrucciones específicas por plataforma', () => {
-  const android = getGuideSteps({ isAndroid: true });
-  assert.match(android.steps.join(' '), /Este teléfono/);
-  assert.match(android.steps.join(' '), /Media output/);
-  const ios = getGuideSteps({ isIOS: true });
-  assert.match(ios.steps.join(' '), /26/);
-  const desktop = getGuideSteps({});
-  assert.match(desktop.steps.join(' '), /Chrome o Edge/);
 });
 
 test('buildAudioConstraints desactiva el procesado de voz y pide 44,1 kHz', () => {

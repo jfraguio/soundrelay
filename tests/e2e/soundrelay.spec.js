@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { getDiagnostics, installAudioMocks, scrollDialogTo, waitForSignal } from './audio-mocks.js';
+import { getDiagnostics, installAudioMocks, waitForSignal } from './audio-mocks.js';
 
 const BASE = 'http://127.0.0.1:4173';
 const UA_IPHONE_26 =
@@ -41,19 +41,18 @@ function expectClean(pageErrors, consoleErrors) {
   expect(consoleErrors, 'errores en la consola del navegador').toEqual([]);
 }
 
-test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo en el altavoz interno', async ({
-  browser,
-}) => {
+test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo', async ({ browser }) => {
   const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
     mocks: { zoom: true, gated: true, permissionOverride: 'prompt' },
   });
 
   // Antes de detectar no hay etiquetas: no debe afirmar que el Zoom está listo.
   await expect(page.locator('#zoom-chip-text')).toHaveText('Sin detectar');
-  await expect(page.locator('#primary-label')).toHaveText('Iniciar escucha');
-  // Antes del permiso no debe avisar de una limitación que aún no se conoce.
+  await expect(page.locator('#zoom-detail')).toHaveText('Pulsa PLAY para detectar el Zoom.');
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
+  await expect(page.locator('#primary-button')).toHaveAttribute('aria-label', 'PLAY · Iniciar escucha');
   await expect(page.locator('#banner')).toBeHidden();
-  await expect(page.locator('#summary-output')).toHaveText('Pendiente');
+  await expect(page.locator('#output-select')).toBeDisabled();
   let diag = await getDiagnostics(page);
   expect(diag.listening).toBe(false);
   expect(diag.scanned).toBe(false);
@@ -74,8 +73,10 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo 
   expect(diag.input.label).toBe('Zoom G2 Four: Audio (USB)');
   expect(diag.output.label).toBe('Altavoces del MacBook Pro (Built-in)');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
-  await expect(page.locator('#primary-label')).toHaveText('Iniciar escucha');
-  await expect(page.locator('#primary-hint')).toContainText('Permiso concedido');
+  await expect(page.locator('#zoom-detail')).toHaveText('Listo para escuchar.');
+  await expect(page.locator('#input-select')).toHaveValue('zoom-input-test');
+  await expect(page.locator('#output-select')).toHaveValue('auto');
+  await expect(page.locator('#output-select')).toBeEnabled();
   await expect(page.locator('#banner')).toBeHidden();
 
   const mockState = await page.evaluate(() => window.__soundrelayMock);
@@ -102,43 +103,18 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo 
   expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
   expect(diag.metrics.trackSettings.channelCount).toBe(2);
   expect(diag.level.db).toBeGreaterThan(-40);
-  // La señal debe ser estéreo de 44,1 kHz y sin procesado de voz.
-  expect(mockState.lastConstraints.audio.sampleRate.ideal).toBe(44100);
 
-  await expect(page.locator('#primary-label')).toHaveText('Detener escucha');
-  await expect(page.locator('#primary-kicker')).toHaveText('En directo');
+  await expect(page.locator('#primary-label')).toHaveText('STOP');
+  await expect(page.locator('#primary-button')).toHaveAttribute('aria-label', 'STOP · Detener escucha');
+  await expect(page.locator('#primary-caption')).toHaveText('En directo');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
-  await expect(page.locator('#summary-output')).toHaveText('Altavoz interno');
-  await expect(page.locator('#summary-input')).toHaveText('Zoom G2 Four');
-  await expect(page.locator('#summary-input')).toHaveAttribute('title', 'Zoom G2 Four: Audio (USB)');
+  await expect(page.locator('#zoom-detail')).toHaveText('En directo · 44,1 kHz · 2 canales');
   await expect(page.locator('#latency-value')).toHaveText(/^≈ \d+ ms$/);
   await expect(page.locator('#level-db')).toHaveText(/dBFS$/);
-  await expect(page.locator('audio')).toHaveCount(0);
-
-  // Ajustes: dispositivos correctos y controles bloqueados mientras se escucha.
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-dialog')).toHaveAttribute('open', '');
-  await expect(page.locator('#permission-pill')).toHaveText('Micrófono: concedido');
-  await expect(page.locator('#input-select')).toHaveValue('zoom-input-test');
   await expect(page.locator('#input-select')).toBeDisabled();
-  await expect(page.locator('#output-select')).toHaveValue('auto');
   await expect(page.locator('#output-select')).toBeDisabled();
-  await expect(page.locator('#route-select')).toHaveValue('auto');
-  await expect(page.locator('#route-select')).toBeDisabled();
-  await expect(page.locator('#output-help')).toContainText('Altavoces del MacBook Pro (Built-in)');
-  await expect(page.locator('#rescan-button')).toBeDisabled();
-
-  await page.locator('#volume-range').evaluate((element) => {
-    element.value = '40';
-    element.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await expect(page.locator('#volume-value')).toHaveText('40 %');
-  diag = await getDiagnostics(page);
-  expect(diag.prefs.volume).toBeCloseTo(0.4, 5);
-  expect(diag.listening).toBe(true);
-
-  await page.locator('#close-settings').click();
-  await expect(page.locator('#settings-dialog')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#banner')).toBeHidden();
+  await expect(page.locator('audio')).toHaveCount(0);
 
   // Detener: libera pista, medidor y estado.
   await page.locator('#primary-button').click();
@@ -147,9 +123,11 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo 
   expect(diag.listening).toBe(false);
   expect(diag.level).toBeNull();
   expect(diag.error).toBeNull();
-  await expect(page.locator('#primary-label')).toHaveText('Iniciar escucha');
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
+  await expect(page.locator('#zoom-detail')).toHaveText('Listo para escuchar.');
   await expect(page.locator('#level-db')).toHaveText('— dBFS');
+  await expect(page.locator('#input-select')).toBeEnabled();
   expect(
     await page.evaluate(() => window.__mockStream.getAudioTracks()[0].readyState),
   ).toBe('ended');
@@ -173,8 +151,7 @@ test('la ruta con elemento <audio> usa HTMLMediaElement.setSinkId y se detiene l
   expect(diag.plan.limitation).toBe('none');
   expect(diag.output.label).toBe('Altavoces del MacBook Pro (Built-in)');
   await expect(page.locator('#latency-value')).toHaveText('Indirecta');
-  await expect(page.locator('#summary-latency')).toHaveText('Indirecta');
-  await expect(page.locator('#summary-output')).toHaveText('Altavoz interno');
+  await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
 
   await page.locator('#primary-button').click();
   await waitForSignal(page);
@@ -193,7 +170,7 @@ test('la ruta con elemento <audio> usa HTMLMediaElement.setSinkId y se detiene l
   expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
   expect(diag.level.db).toBeGreaterThan(-40);
 
-  await expect(page.locator('#primary-label')).toHaveText('Detener escucha');
+  await expect(page.locator('#primary-label')).toHaveText('STOP');
   await expect(page.locator('#latency-value')).toHaveText('Indirecta');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
 
@@ -226,6 +203,7 @@ test('la ruta con elemento <audio> usa HTMLMediaElement.setSinkId y se detiene l
   });
   expect(stopped).toEqual({ paused: true, hasStream: false, trackState: 'ended' });
   await expect(page.locator('#latency-value')).toHaveText('Indirecta');
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
 
   expectClean(pageErrors, consoleErrors);
   await context.close();
@@ -237,26 +215,27 @@ test('sin Zoom: lo indica claramente y permite escuchar una entrada genérica', 
   });
 
   await expect(page.locator('#zoom-chip-text')).toHaveText('No detectado');
-  await expect(page.locator('#zoom-detail')).toContainText('no el Zoom');
-  await expect(page.locator('#summary-input')).toHaveText('Micrófono del MacBook Pro (Built-in)');
-  await expect(page.locator('#summary-output')).toHaveText('Altavoz interno');
-
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#input-help')).toContainText('No se ha encontrado el Zoom');
-  await page.locator('#close-settings').click();
+  await expect(page.locator('#zoom-detail')).toHaveText('Conecta el Zoom por USB-C.');
+  await expect(page.locator('#input-select')).toHaveValue('default');
+  await expect(page.locator('#banner')).toBeHidden();
 
   await page.locator('#primary-button').click();
   await waitForSignal(page);
-  const diag = await getDiagnostics(page);
+  let diag = await getDiagnostics(page);
   expect(diag.listening).toBe(true);
   expect(diag.usingZoom).toBe(false);
   expect(diag.input.label).toBe('Micrófono interno');
   expect(diag.output.label).toBe('Altavoces del MacBook Pro (Built-in)');
-  await expect(page.locator('#primary-label')).toHaveText('Detener escucha');
+  await expect(page.locator('#primary-label')).toHaveText('STOP');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
+  await expect(page.locator('#zoom-detail')).toHaveText('Entrada activa: «Micrófono interno».');
+  await expect(page.locator('#input-select')).toBeDisabled();
+  await expect(page.locator('#banner')).toBeHidden();
 
   await page.locator('#primary-button').click();
   await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+  diag = await getDiagnostics(page);
+  expect(diag.usingZoom).toBe(false);
   await expect(page.locator('#zoom-chip-text')).toHaveText('No detectado');
   expectClean(pageErrors, consoleErrors);
   await context.close();
@@ -274,28 +253,23 @@ test('permiso denegado: muestra el error, permite reintentar y se recupera', asy
 
   await expect(page.locator('#zoom-chip-text')).toHaveText('Sin detectar');
   await page.locator('#primary-button').click();
-  await expect(page.locator('#banner-title')).toHaveText('Permiso de micrófono denegado');
-  await expect(page.locator('#banner-body')).toContainText('permite el micrófono');
+  await expect(page.locator('#banner-title')).toHaveText('Micrófono bloqueado');
+  await expect(page.locator('#banner-body')).toContainText('Permiso denegado.');
   await expect(page.locator('#banner-action')).toHaveText('Volver a detectar');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Sin acceso');
-  await expect(page.locator('#primary-label')).toHaveText('Iniciar escucha');
-  await expect(page.locator('#zoom-detail')).toContainText('permiso de micrófono está denegado');
+  await expect(page.locator('#zoom-detail')).toHaveText('Activa el micrófono en el navegador.');
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
 
   let diag = await getDiagnostics(page);
   expect(diag.listening).toBe(false);
   expect(diag.error.code).toBe('PERMISSION_DENIED');
   expect(diag.permission).toBe('denied');
 
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#permission-pill')).toHaveText('Micrófono: denegado');
-  await expect(page.locator('#dialog-alert')).toBeVisible();
-  await expect(page.locator('#dialog-alert-title')).toHaveText('Permiso de micrófono denegado');
-
-  // El usuario concede el permiso y reintenta desde el propio diálogo.
+  // El usuario concede el permiso y reintenta desde el propio aviso.
   await page.evaluate(() => {
     window.__soundrelayMock.gumError = null;
   });
-  await page.locator('#rescan-button').click();
+  await page.locator('#banner-action').click();
   await page.waitForFunction(() => {
     const data = window.soundrelayDiagnostics();
     return data.scanned && !data.busy;
@@ -303,12 +277,9 @@ test('permiso denegado: muestra el error, permite reintentar y se recupera', asy
   diag = await getDiagnostics(page);
   expect(diag.permission).toBe('granted');
   expect(diag.listening).toBe(false);
-  await expect(page.locator('#permission-pill')).toHaveText('Micrófono: concedido');
-  await expect(page.locator('#dialog-alert')).toBeHidden();
-  await expect(page.locator('#rescan-button')).toBeEnabled();
-
-  await page.locator('#close-settings').click();
+  await expect(page.locator('#banner')).toBeHidden();
   await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
+
   await page.locator('#primary-button').click();
   await waitForSignal(page);
   expect((await getDiagnostics(page)).listening).toBe(true);
@@ -319,7 +290,7 @@ test('permiso denegado: muestra el error, permite reintentar y se recupera', asy
   await context.close();
 });
 
-test('Android: explica que el sistema decide la salida y guía para elegir «Este teléfono»', async ({
+test('Android: indica cómo elegir «Este teléfono» y escucha por la salida del sistema', async ({
   browser,
 }) => {
   const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
@@ -336,22 +307,12 @@ test('Android: explica que el sistema decide la salida y guía para elegir «Est
   expect(diag.plan.selectableOutputs).toHaveLength(0);
 
   await expect(page.locator('#zoom-chip-text')).toHaveText('No identificado');
-  await expect(page.locator('#zoom-detail')).toContainText('no muestra el nombre USB del Zoom');
-  await expect(page.locator('#summary-output')).toHaveText('Este teléfono');
+  await expect(page.locator('#zoom-detail')).toHaveText('Se usará la entrada predeterminada.');
+  await expect(page.locator('#output-select')).toBeDisabled();
   await expect(page.locator('#banner-title')).toHaveText('Android decide la salida');
   await expect(page.locator('#banner-body')).toContainText('Este teléfono');
-  await expect(page.locator('#banner-action')).toHaveText('Cómo cambiar la salida');
+  await expect(page.locator('#banner-action')).toBeHidden();
   await expect(page.locator('#latency-value')).toHaveText('Directa');
-
-  // El botón de aviso abre los ajustes con la guía ya desplegada.
-  await page.locator('#banner-action').click();
-  await expect(page.locator('#settings-dialog')).toHaveAttribute('open', '');
-  await expect(page.locator('#guide-details')).toHaveAttribute('open', '');
-  await expect(page.locator('#guide-title')).toHaveText('Android: escuchar por el altavoz del móvil');
-  await expect(page.locator('#guide-list')).toContainText('Este teléfono');
-  await expect(page.locator('#output-select')).toBeDisabled();
-  await expect(page.locator('#output-select option')).toHaveText('Salida del sistema (no seleccionable)');
-  await page.locator('#close-settings').click();
 
   // Puede empezar: Web Audio directo a la salida del sistema, sin setSinkId.
   await page.locator('#primary-button').click();
@@ -366,19 +327,19 @@ test('Android: explica que el sistema decide la salida y guía para elegir «Est
   expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
   expect(diag.usingZoom).toBe(true);
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
-  await expect(page.locator('#summary-input')).toHaveText('Zoom G2 Four');
-  await expect(page.locator('#summary-input')).toHaveAttribute('title', 'Zoom G2 Four: Audio (USB)');
+  await expect(page.locator('#zoom-detail')).toHaveText('En directo · 44,1 kHz · 2 canales');
   await expect(page.locator('#banner-title')).toHaveText('Android decide la salida');
-  await expect(page.locator('#primary-label')).toHaveText('Detener escucha');
+  await expect(page.locator('#primary-label')).toHaveText('STOP');
 
   await page.locator('#primary-button').click();
   await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+  await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
 
   expectClean(pageErrors, consoleErrors);
   await context.close();
 });
 
-test('iOS anterior a 26: bloquea el inicio, lo explica y permite forzar la salida del sistema', async ({
+test('iOS anterior a 26: bloquea el inicio, lo explica y permite probar la salida del sistema', async ({
   browser,
 }) => {
   const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
@@ -401,18 +362,20 @@ test('iOS anterior a 26: bloquea el inicio, lo explica y permite forzar la salid
   expect(diag.env.capabilities.mediaElementSetSinkId).toBe(false);
   expect(diag.env.capabilities.audioContextSetSinkId).toBe(false);
 
-  await expect(page.locator('#banner-title')).toHaveText('Este Safari no puede usar el altavoz interno');
-  await expect(page.locator('#banner-body')).toContainText('iOS/iPadOS 26');
-  await expect(page.locator('#banner-action')).toHaveText('Usar salida del sistema igualmente');
-  await expect(page.locator('#summary-output')).toHaveText('No disponible');
+  await expect(page.locator('#banner-title')).toHaveText('Altavoz interno no disponible');
+  await expect(page.locator('#banner-body')).toContainText('iOS/iPadOS 26+');
+  await expect(page.locator('#banner-action')).toHaveText('Probar igualmente');
+  await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
+  await expect(page.locator('#zoom-detail')).toHaveText('Altavoz interno no disponible.');
   await expect(page.locator('#primary-button')).toBeDisabled();
-  await expect(page.locator('#primary-hint')).toContainText('no puede usar el altavoz interno');
 
   await page.locator('#banner-action').click();
-  await expect(page.locator('#banner-title')).toHaveText('Salida del sistema forzada');
-  await expect(page.locator('#banner-body')).toContainText('puede ir al Zoom');
+  await expect(page.locator('#banner-title')).toHaveText('Salida del sistema');
+  await expect(page.locator('#banner-body')).toHaveText(
+    'Este Safari no puede usar el altavoz interno.',
+  );
+  await expect(page.locator('#banner-action')).toBeHidden();
   await expect(page.locator('#primary-button')).toBeEnabled();
-  await expect(page.locator('#primary-hint')).toContainText('Salida del sistema permitida');
 
   await page.locator('#primary-button').click();
   await waitForSignal(page);
@@ -457,13 +420,8 @@ test('iOS 26: sin AudioContext.setSinkId, elige el altavoz con el elemento <audi
   expect(diag.output.label).toBe('Altavoz del iPhone (Built-in)');
   expect(diag.output.isBuiltIn).toBe(true);
   await expect(page.locator('#banner')).toBeHidden();
-  await expect(page.locator('#summary-output')).toHaveText('Altavoz interno');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
-
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#guide-title')).toHaveText('iPhone / iPad: escuchar por el altavoz interno');
-  await scrollDialogTo(page, '#close-settings-footer');
-  await page.locator('#close-settings-footer').click();
+  await expect(page.locator('#latency-value')).toHaveText('Indirecta');
 
   await page.locator('#primary-button').click();
   await waitForSignal(page);
@@ -483,7 +441,7 @@ test('iOS 26: sin AudioContext.setSinkId, elige el altavoz con el elemento <audi
   await context.close();
 });
 
-test('si falla setSinkId, no reproduce en silencio ni por el dispositivo equivocado: muestra el error', async ({
+test('si falla setSinkId en la ruta directa, muestra el error y no deja audio colgado', async ({
   browser,
 }) => {
   const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
@@ -491,10 +449,10 @@ test('si falla setSinkId, no reproduce en silencio ni por el dispositivo equivoc
   });
 
   await page.locator('#primary-button').click();
-  await expect(page.locator('#banner-title')).toHaveText('No se pudo usar el altavoz seleccionado');
+  await expect(page.locator('#banner-title')).toHaveText('No se pudo usar esa salida');
   await expect(page.locator('#banner-body')).toContainText('Altavoces del MacBook Pro (Built-in)');
   await expect(page.locator('#banner-action')).toHaveText('Reintentar');
-  await expect(page.locator('#primary-label')).toHaveText('Iniciar escucha');
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
 
   const diag = await getDiagnostics(page);
   expect(diag.listening).toBe(false);
@@ -515,9 +473,9 @@ test('en la ruta <audio>, si falla setSinkId ni siquiera pide el micrófono y de
   });
 
   await page.locator('#primary-button').click();
-  await expect(page.locator('#banner-title')).toHaveText('No se pudo usar el altavoz seleccionado');
+  await expect(page.locator('#banner-title')).toHaveText('No se pudo usar esa salida');
   await expect(page.locator('#banner-action')).toHaveText('Reintentar');
-  await expect(page.locator('#primary-label')).toHaveText('Iniciar escucha');
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
 
   const diag = await getDiagnostics(page);
   expect(diag.listening).toBe(false);
@@ -537,26 +495,22 @@ test('en la ruta <audio>, si falla setSinkId ni siquiera pide el micrófono y de
   await context.close();
 });
 
-test('si hay Zoom pero está seleccionado el micrófono, lo avisa y permite cambiar al Zoom', async ({
+test('si hay Zoom pero está seleccionado el micrófono, avisa y permite cambiar al Zoom', async ({
   browser,
 }) => {
   const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
     mocks: { zoom: true },
   });
 
-  // El usuario elige explícitamente el micrófono interno en Dispositivos.
-  await page.locator('#open-settings').click();
+  // El usuario elige explícitamente el micrófono interno en el selector de entrada.
   await expect(page.locator('#input-select')).toHaveValue('zoom-input-test');
   await page.locator('#input-select').selectOption('internal-mic-test');
   await expect(page.locator('#input-select')).toHaveValue('internal-mic-test');
-  await page.locator('#close-settings').click();
 
-  await expect(page.locator('#banner-title')).toHaveText(
-    'El Zoom está disponible, pero hay otra entrada seleccionada',
-  );
+  await expect(page.locator('#banner-title')).toHaveText('El Zoom está disponible');
+  await expect(page.locator('#banner-body')).toContainText('Micrófono interno');
   await expect(page.locator('#banner-action')).toHaveText('Usar el Zoom');
-  await expect(page.locator('#zoom-detail')).toContainText('El Zoom está disponible');
-  await expect(page.locator('#primary-hint')).toContainText('Pulsa «Usar el Zoom»');
+  await expect(page.locator('#zoom-detail')).toHaveText('Otra entrada seleccionada.');
   let diag = await getDiagnostics(page);
   expect(diag.input.label).toBe('Micrófono interno');
   expect(diag.usingZoom).toBe(false);
@@ -572,17 +526,13 @@ test('si hay Zoom pero está seleccionado el micrófono, lo avisa y permite camb
   expect(diag.input.active).toBe(true);
   expect(diag.zoomAvailableButUnused).toBe(true);
   expect(diag.metrics.trackLabel).toBe('Micrófono interno');
-  await expect(page.locator('#banner-title')).toHaveText('Estás escuchando otra entrada, no el Zoom');
-  await expect(page.locator('#banner-body')).toContainText('Micrófono interno');
+  await expect(page.locator('#banner-title')).toHaveText('Estás usando otra entrada');
+  await expect(page.locator('#banner-body')).toHaveText('La captura activa es «Micrófono interno».');
   await expect(page.locator('#banner-action')).toHaveText('Usar el Zoom');
-  await expect(page.locator('#summary-input')).toHaveText('Micrófono interno');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
-  await expect(page.locator('#zoom-detail')).toContainText('Escuchando «Micrófono interno»');
-
-  await page.locator('#open-settings').click();
+  await expect(page.locator('#zoom-detail')).toHaveText('Entrada activa: «Micrófono interno».');
+  await expect(page.locator('#input-select')).toBeDisabled();
   await expect(page.locator('#input-select')).toHaveValue('internal-mic-test');
-  await expect(page.locator('#input-help')).toContainText('no el Zoom');
-  await page.locator('#close-settings').click();
 
   // «Usar el Zoom» detiene la captura del micrófono y deja seleccionado el Zoom.
   await page.locator('#banner-action').click();
@@ -594,7 +544,10 @@ test('si hay Zoom pero está seleccionado el micrófono, lo avisa y permite camb
   expect(diag.zoomAvailableButUnused).toBe(false);
   await expect(page.locator('#banner')).toBeHidden();
   await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
-  await expect(page.locator('#primary-hint')).toContainText('Entrada cambiada al Zoom');
+  await expect(page.locator('#zoom-detail')).toHaveText('Listo para escuchar.');
+  await expect(page.locator('#input-select')).toHaveValue('zoom-input-test');
+  await expect(page.locator('#input-select')).toBeEnabled();
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
   expect(await page.evaluate(() => window.__mockStream.getAudioTracks()[0].readyState)).toBe(
     'ended',
   );
@@ -608,7 +561,7 @@ test('si hay Zoom pero está seleccionado el micrófono, lo avisa y permite camb
   expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
   await expect(page.locator('#banner')).toBeHidden();
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
-  await expect(page.locator('#summary-input')).toHaveText('Zoom G2 Four');
+  await expect(page.locator('#primary-label')).toHaveText('STOP');
 
   await page.locator('#primary-button').click();
   await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
@@ -637,12 +590,10 @@ test('solo una pestaña puede escuchar a la vez para no mezclar dos entradas', a
   await page2.waitForTimeout(150);
 
   await page2.locator('#primary-button').click();
-  await expect(page2.locator('#banner-title')).toHaveText(
-    'SoundRelay ya está escuchando en otra pestaña',
-  );
-  await expect(page2.locator('#banner-body')).toContainText('Solo puede haber una escucha activa');
+  await expect(page2.locator('#banner-title')).toHaveText('Otra pestaña está escuchando');
+  await expect(page2.locator('#banner-body')).toContainText('Solo puede haber una escucha activa.');
   await expect(page2.locator('#banner-action')).toHaveText('Reintentar');
-  await expect(page2.locator('#primary-label')).toHaveText('Iniciar escucha');
+  await expect(page2.locator('#primary-label')).toHaveText('PLAY');
 
   let diag2 = await getDiagnostics(page2);
   expect(diag2.listening).toBe(false);
@@ -673,7 +624,45 @@ test('solo una pestaña puede escuchar a la vez para no mezclar dos entradas', a
   await context.close();
 });
 
-test('accesibilidad: sin violaciones WCAG A/AA en inicio, escucha y ajustes', async ({ browser }) => {
+test('la salida del sistema se puede elegir a mano desde el selector de salida', async ({
+  browser,
+}) => {
+  const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
+    mocks: { zoom: true },
+  });
+
+  await expect(page.locator('#output-select')).toHaveValue('auto');
+  await page.locator('#output-select').selectOption('system');
+  let diag = await getDiagnostics(page);
+  expect(diag.prefs.outputId).toBe('system');
+  expect(diag.plan.engine).toBe('direct');
+  expect(diag.plan.sink).toBe('system');
+  expect(diag.plan.reason).toBe('system-forced');
+  // Es una elección explícita: no debe aparecer un aviso de limitación.
+  await expect(page.locator('#banner')).toBeHidden();
+  await expect(page.locator('#zoom-detail')).toHaveText('Listo para escuchar.');
+
+  await page.locator('#primary-button').click();
+  await waitForSignal(page);
+  diag = await getDiagnostics(page);
+  expect(diag.listening).toBe(true);
+  expect(diag.plan.sink).toBe('system');
+  expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
+  await page.locator('#primary-button').click();
+  await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+
+  await page.locator('#output-select').selectOption('auto');
+  diag = await getDiagnostics(page);
+  expect(diag.prefs.outputId).toBe('');
+  expect(diag.plan.sink).toBe('selected');
+  expect(diag.output.label).toBe('Altavoces del MacBook Pro (Built-in)');
+  await expect(page.locator('#zoom-detail')).toHaveText('Listo para escuchar.');
+
+  expectClean(pageErrors, consoleErrors);
+  await context.close();
+});
+
+test('accesibilidad: sin violaciones WCAG A/AA en reposo, escucha y aviso', async ({ browser }) => {
   const { context, page, pageErrors, consoleErrors } = await openApp(browser, { mocks: { zoom: true } });
   const scan = async () => {
     const result = await new AxeBuilder({ page })
@@ -693,18 +682,13 @@ test('accesibilidad: sin violaciones WCAG A/AA en inicio, escucha y ajustes', as
   await page.waitForTimeout(400);
   expect(await scan(), 'escuchando').toEqual([]);
 
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-dialog')).toHaveAttribute('open', '');
-  expect(await scan(), 'ajustes abiertos').toEqual([]);
-
-  await scrollDialogTo(page, '#diagnostics-details summary');
-  await page.locator('#diagnostics-details summary').click();
-  await page.waitForTimeout(200);
-  expect(await scan(), 'diagnóstico desplegado').toEqual([]);
-
-  await page.locator('#close-settings').click();
   await page.locator('#primary-button').click();
   await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+
+  await page.locator('#input-select').selectOption('internal-mic-test');
+  await expect(page.locator('#banner')).toBeVisible();
+  expect(await scan(), 'aviso de otra entrada').toEqual([]);
+
   expectClean(pageErrors, consoleErrors);
   await context.close();
 });
@@ -720,10 +704,10 @@ test('si se desconecta la entrada mientras escucha, se detiene e informa', async
   await page.evaluate(() => {
     window.__mockTrack.dispatchEvent(new Event('ended'));
   });
-  await expect(page.locator('#banner-title')).toHaveText('La entrada de audio se ha desconectado');
-  await expect(page.locator('#banner-body')).toContainText('Vuelve a conectar el Zoom');
+  await expect(page.locator('#banner-title')).toHaveText('Entrada desconectada');
+  await expect(page.locator('#banner-body')).toContainText('El dispositivo ya no está disponible.');
   await expect(page.locator('#banner-action')).toHaveText('Volver a detectar');
-  await expect(page.locator('#primary-label')).toHaveText('Iniciar escucha');
+  await expect(page.locator('#primary-label')).toHaveText('PLAY');
   await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
 
   const diag = await getDiagnostics(page);

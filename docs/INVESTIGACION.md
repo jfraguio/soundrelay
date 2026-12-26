@@ -47,8 +47,8 @@ El diagrama de bloques del manual (página 6, «Signal flow») y las especificac
   > −0,5 dBFS), la señal ya llega saturada desde el Zoom o desde el Volca.
 
 Por eso, si el resultado no se parece al Volca, hay que revisar el patch y la conexión
-(INPUT, no AUX IN) antes de culpar a la captura. La app incluye la sección «Si suena
-distinto al Volca» en Dispositivos con este resumen.
+(INPUT, no AUX IN) antes de culpar a la captura. La interfaz v0.2.0 es un panel mínimo sin
+textos largos; este resumen y el checklist práctico viven en el README.
 
 Observación de laboratorio (26-12-2026): con el G2 Four conectado a este Mac, Chrome lo
 enumera como `ZOOM G2/G2X FOUR (1686:072f)` tanto en entrada como en salida; la app lo
@@ -170,8 +170,8 @@ eso es exactamente la prueba decisiva.
 
 | Riesgo | Qué lo mitiga | Plan B si falla |
 | --- | --- | --- |
-| Android no ofrece «Este teléfono» en el selector de salida | La app muestra la guía y el estado «Sistema (Este teléfono)» | App nativa/plugin Capacitor con `AudioTrack.setPreferredDevice` |
-| Chrome Android no elige el Zoom como entrada predeterminada | La app usa la entrada predeterminada y el medidor confirma señal | Seleccionar otra entrada en «Dispositivos» o app nativa |
+| Android no ofrece «Este teléfono» en el selector de salida | La app muestra el aviso «Android decide la salida» y usa la salida del sistema | App nativa/plugin Capacitor con `AudioTrack.setPreferredDevice` |
+| Chrome Android no elige el Zoom como entrada predeterminada | La app usa la entrada predeterminada y el medidor confirma señal | Elegir otra entrada en el selector «Entrada» o app nativa |
 | Safari iOS 26 no cambia al altavoz interno con el Zoom conectado | Ruta `<audio>` + `setSinkId` y selección automática del altavoz | Actualizar iOS, probar con otra versión, o app nativa (AVAudioSession) |
 | Latencia de la ruta `<audio>` demasiado alta en iPhone | Probar ruta directa forzada (`?route=direct`): puede sonar por el Zoom, pero sirve para comparar | App nativa |
 | El Zoom no arranca o se reinicia por consumo | Cable USB-C de datos; adaptador con alimentación si hace falta | Hub USB-C con alimentación |
