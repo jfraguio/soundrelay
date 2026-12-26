@@ -1,0 +1,18 @@
+{
+  "name": "soundrelay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Escucha en directo por el altavoz de tu móvil el audio que llega de un Zoom G2 Four por USB-C. 100 % front-end.",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1"
+  }
+}
