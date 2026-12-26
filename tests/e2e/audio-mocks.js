@@ -193,8 +193,19 @@ export function installAudioMocks(options = {}) {
 
     const stream = destination.stream;
     const track = stream.getAudioTracks()[0];
-    const label =
-      opts.trackLabel ?? (opts.zoom ? 'Zoom G2 Four: Audio (USB)' : 'Micrófono interno');
+    const requestedId = constraints?.audio?.deviceId?.exact || 'default';
+    let label;
+    if (opts.trackLabel != null) {
+      label = opts.trackLabel;
+    } else if (requestedId === 'internal-mic-test') {
+      label = 'Micrófono interno';
+    } else if (requestedId === 'zoom-input-test') {
+      label = 'Zoom G2 Four: Audio (USB)';
+    } else {
+      // Entrada predeterminada: en Android suele ser el Zoom; en el resto de
+      // escenarios simulados depende de si hay Zoom conectado.
+      label = opts.zoom ? 'Zoom G2 Four: Audio (USB)' : 'Micrófono interno';
+    }
     try {
       Object.defineProperty(track, 'label', { value: label, configurable: true });
     } catch {

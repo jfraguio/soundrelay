@@ -89,6 +89,12 @@ const ERROR_COPY = {
     hint: 'Pulsa de nuevo «Iniciar escucha». Si persiste, cambia el motor de salida en «Dispositivos».',
     action: 'retry',
   },
+  ALREADY_LISTENING: {
+    title: 'SoundRelay ya está escuchando en otra pestaña',
+    message: 'Solo puede haber una escucha activa a la vez para evitar que se mezclen dos entradas (por ejemplo, el Zoom y el micrófono).',
+    hint: 'Cierra la otra pestaña de SoundRelay o pulsa «Detener escucha» en ella y vuelve a intentarlo aquí.',
+    action: 'retry-start',
+  },
   TRACK_ENDED: {
     title: 'Se ha cortado la señal de entrada',
     message: 'El Zoom o el dispositivo de entrada se ha desconectado.',

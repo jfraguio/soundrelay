@@ -735,6 +735,11 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.meter__db.is-clipping {
+  color: var(--red);
+  font-weight: 700;
+}
+
 .latency-chip {
   display: inline-flex;
   align-items: center;

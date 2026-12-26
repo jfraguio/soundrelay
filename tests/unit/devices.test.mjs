@@ -96,6 +96,9 @@ test('pickInputDevice prioriza guardada > Zoom > predeterminada > primera', () =
   assert.equal(pickInputDevice(inputs, '').reason, 'zoom');
   assert.equal(pickInputDevice(inputs, 'mic').device.deviceId, 'mic');
   assert.equal(pickInputDevice(inputs, 'mic').reason, 'saved');
+  // «Predeterminado» no debe mantener el micrófono del sistema si hay un Zoom.
+  assert.equal(pickInputDevice(inputs, 'default').device.deviceId, 'zoom');
+  assert.equal(pickInputDevice(inputs, 'default').reason, 'zoom');
   assert.equal(pickInputDevice(inputs, 'desaparecido').device.deviceId, 'zoom');
 
   const noZoom = [input('mic', 'Micrófono'), input('default', 'Default')];

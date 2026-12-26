@@ -23,6 +23,39 @@ Del manual oficial de Zoom (`E_G2FOUR_.pdf`, páginas 76-77 y especificaciones):
 Consecuencia práctica: el navegador debería ver el Zoom como `audioinput` (y también
 como `audiooutput`, porque es 2-in/2-out). La señal útil para el usuario es la entrada.
 
+### 1.1 Qué entra realmente por el USB (y por qué puede sonar muy distinto al Volca)
+
+El diagrama de bloques del manual (página 6, «Signal flow») y las especificaciones
+(página 87) explican por qué el USB no es una copia fiel de la salida del Volca:
+
+- La cadena del jack **INPUT** es: `INPUT → efectos del patch → Amp/Speaker cabinet →
+  Looper → Rhythm → Master EQ → [toma USB] → Master volume → OUTPUT/PHONES`.
+- El **USB OUTPUT** se toma después del Master EQ y antes del volumen general; entrega
+  dos canales con la señal ya procesada. El **USB REC DATA** (audio que entra desde el
+  ordenador/móvil) se inyecta después de los efectos y no vuelve a salir por el USB.
+- La entrada **AUX IN** entra **después** de la toma USB y del volumen general, y va
+  directa a OUTPUT/PHONES. Es decir, lo que conectes al AUX IN **no se envía por USB**.
+  Para que el Volca llegue al ordenador por USB tiene que entrar por el jack INPUT.
+- El **INPUT** es mono, de nivel de instrumento: nivel nominal −20 dBu, impedancia de
+  entrada 470 kΩ (línea). El Volca Keys es un sintetizador de nivel de línea con salida
+  estéreo de 3,5 mm; conectarlo con un cable adaptado al INPUT monocanal hace que pierda
+  estéreo y que el nivel pueda saturar la entrada si se sube. Además, los patches del
+  G2 Four están pensados para guitarra e incluyen amp/cab y Master EQ, que colorean
+  fuertemente un sintetizador.
+- SoundRelay no aplica EQ, compresor ni efectos: el grafo es `fuente → analizador →
+  ganancia (1,0 por defecto) → salida`, a 44,1 kHz. Si el medidor marca rojo (pico
+  > −0,5 dBFS), la señal ya llega saturada desde el Zoom o desde el Volca.
+
+Por eso, si el resultado no se parece al Volca, hay que revisar el patch y la conexión
+(INPUT, no AUX IN) antes de culpar a la captura. La app incluye la sección «Si suena
+distinto al Volca» en Dispositivos con este resumen.
+
+Observación de laboratorio (26-12-2026): con el G2 Four conectado a este Mac, Chrome lo
+enumera como `ZOOM G2/G2X FOUR (1686:072f)` tanto en entrada como en salida; la app lo
+elige frente al micrófono interno. La pista capturada tiene `channelCount: 2`,
+`sampleRate: 44100`, `echoCancellation/noiseSuppression/autoGainControl: false` y
+`deviceId` del Zoom. Es decir, una sola pestaña capturando el Zoom no usa el micrófono.
+
 ## 2. El problema decisivo: capturar el Zoom y sacar el sonido por el altavoz interno
 
 No es un problema de captura: `getUserMedia` funciona en los navegadores modernos.

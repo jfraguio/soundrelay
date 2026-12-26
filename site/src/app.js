@@ -248,6 +248,54 @@ function isPermissionReady() {
 let labelRefreshTimers = [];
 let deviceChangeTimer = 0;
 
+const SESSION_LOCK_NAME = 'soundrelay:listening';
+let releaseSessionLock = null;
+
+/**
+ * Evita que dos pestañas de SoundRelay capturen a la vez (por ejemplo, una el
+ * Zoom y otra el micrófono). Usa Web Locks si el navegador lo soporta.
+ */
+function acquireSessionLock() {
+  if (!navigator.locks || typeof navigator.locks.request !== 'function') {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    try {
+      navigator.locks
+        .request(SESSION_LOCK_NAME, { ifAvailable: true }, (lock) => {
+          if (!lock) {
+            settle(false);
+            return undefined;
+          }
+          settle(true);
+          return new Promise((release) => {
+            releaseSessionLock = release;
+          });
+        })
+        .catch(() => settle(true));
+    } catch {
+      settle(true);
+    }
+  });
+}
+
+function releaseHeldSessionLock() {
+  if (!releaseSessionLock) return;
+  const release = releaseSessionLock;
+  releaseSessionLock = null;
+  try {
+    release();
+  } catch {
+    /* ya liberado */
+  }
+}
+
 async function refreshDevices() {
   if (!state.env.hasMediaDevices) return;
   try {
@@ -353,18 +401,50 @@ function computeView() {
   const outputs = getAudioOutputs(state.devices);
   const inputPick = pickInputDevice(inputs, state.savedInputId);
   const selectedInput = inputPick.device;
-  const inputLabel = effectiveInputLabel(selectedInput);
-  const activeTrackLabel = state.session?.trackLabel || '';
+  const selectedInputLabel = effectiveInputLabel(selectedInput);
+  const activeTrackLabel = state.listening ? state.session?.trackLabel || '' : '';
 
-  const zoomFromList = inputs.some(
-    (device) => isZoomLabel(device.label) || isZoomLabel(state.knownInputLabels[device.deviceId] || ''),
-  );
-  const zoomDetected = zoomFromList || isZoomLabel(activeTrackLabel);
+  // Mientras se escucha, lo que manda es la sesión activa, no lo que el
+  // selector elegiría ahora: los dispositivos pueden cambiar a mitad de sesión.
+  let activeInput = null;
+  if (state.listening) {
+    const activeKey = state.activeInputId;
+    activeInput =
+      inputs.find((device) => device.deviceId === activeKey) ||
+      (isDefaultDeviceId(activeKey)
+        ? inputs.find((device) => isDefaultDeviceId(device.deviceId))
+        : null) ||
+      null;
+  }
+  const displayedInput = state.listening ? activeInput || selectedInput : selectedInput;
+
+  let inputLabel = selectedInputLabel;
+  if (state.listening) {
+    const activeLabel = activeInput
+      ? effectiveInputLabel(activeInput)
+      : state.knownInputLabels[state.activeInputId] || '';
+    inputLabel = activeLabel || state.session?.inputLabel || selectedInputLabel;
+    if (isZoomLabel(activeTrackLabel) && !isZoomLabel(inputLabel)) {
+      inputLabel = activeTrackLabel;
+    }
+  }
+
+  const zoomFromList =
+    inputs.some(
+      (device) =>
+        isZoomLabel(device.label) || isZoomLabel(state.knownInputLabels[device.deviceId] || ''),
+    ) || isZoomLabel(activeTrackLabel);
+  const zoomDetected = zoomFromList;
   const selectedIsZoom =
     isZoomLabel(selectedInput?.label) ||
     isZoomLabel(selectedInput ? state.knownInputLabels[selectedInput.deviceId] || '' : '') ||
-    isZoomLabel(inputLabel);
-  const usingZoom = selectedIsZoom || (state.listening && isZoomLabel(activeTrackLabel));
+    isZoomLabel(selectedInputLabel);
+  const activeIsZoom =
+    state.listening &&
+    (isZoomLabel(inputLabel) ||
+      isZoomLabel(activeTrackLabel) ||
+      isZoomLabel(state.knownInputLabels[state.activeInputId] || ''));
+  const usingZoom = state.listening ? activeIsZoom : selectedIsZoom;
 
   const plan = planAudioRoute({
     capabilities: state.env.capabilities,
@@ -397,11 +477,16 @@ function computeView() {
     outputs,
     inputPick,
     selectedInput,
+    selectedInputLabel,
+    activeInput,
+    displayedInput,
     inputLabel,
     activeTrackLabel,
     zoomDetected,
     selectedIsZoom,
     usingZoom,
+    // Hay un Zoom disponible, pero ni la sesión activa ni la selección lo usan.
+    zoomAvailableButUnused: zoomDetected && !usingZoom,
     plan,
     outputPick,
     selectedOutput,
@@ -511,7 +596,9 @@ function buildZoomStatus(view) {
     return {
       chip: 'Escuchando',
       tone: 'warn',
-      detail: `Escuchando «${inputLabel || 'la entrada seleccionada'}». Si es la entrada predeterminada del móvil, debería ser el Zoom; toca el Volca y comprueba el medidor.`,
+      detail: state.platform.isAndroid
+        ? `Escuchando «${inputLabel || 'la entrada seleccionada'}». Si es la entrada predeterminada del móvil, debería ser el Zoom; toca el Volca y comprueba el medidor.`
+        : `Escuchando «${inputLabel || 'otra entrada'}», no el Zoom. Pulsa «Usar el Zoom» en el aviso para cambiar la captura.`,
     };
   }
 
@@ -691,6 +778,7 @@ function errorAction(error) {
     case 'AUDIO_SUSPENDED':
     case 'PLAYBACK_FAILED':
     case 'TRACK_ENDED':
+    case 'ALREADY_LISTENING':
       return { type: 'retry-start', label: 'Reintentar' };
     case 'OUTPUT_NOT_AVAILABLE':
       return { type: 'guide', label: 'Cómo cambiar la salida' };
@@ -721,9 +809,45 @@ function buildBanner(view) {
     platform: state.platform,
     permission: state.permission,
   });
-  if (!limitationCopy) return null;
+  const iosSystemAllowed =
+    view.plan.limitation === 'ios-unsupported' && state.allowSystemOnUnsupported;
 
-  if (view.plan.limitation === 'ios-unsupported' && state.allowSystemOnUnsupported) {
+  // Un bloqueo de seguridad (por ejemplo, iOS < 26) manda sobre el aviso de entrada.
+  if (limitationCopy && limitationCopy.severity === 'error' && !iosSystemAllowed) {
+    return {
+      tone: 'error',
+      title: limitationCopy.title,
+      body: limitationCopy.body,
+      actionLabel: limitationCopy.actionLabel ?? '',
+      actionType: limitationCopy.action ?? '',
+      source: 'limitation',
+    };
+  }
+
+  // El Zoom está disponible pero se está capturando otra cosa (típicamente el
+  // micrófono integrado). Es el aviso más importante después de un error.
+  if (view.zoomAvailableButUnused && !state.busy && !state.starting) {
+    if (state.listening) {
+      return {
+        tone: 'warning',
+        title: 'Estás escuchando otra entrada, no el Zoom',
+        body: `La captura activa es «${view.inputLabel}». El Zoom G2 Four está disponible: cámbialo para oír la señal USB y evita mezclar el micrófono.`,
+        actionLabel: 'Usar el Zoom',
+        actionType: 'use-zoom',
+        source: 'input',
+      };
+    }
+    return {
+      tone: 'warning',
+      title: 'El Zoom está disponible, pero hay otra entrada seleccionada',
+      body: `La entrada seleccionada es «${view.inputLabel}», no el Zoom G2 Four. Pulsa «Usar el Zoom» para escuchar la señal USB.`,
+      actionLabel: 'Usar el Zoom',
+      actionType: 'use-zoom',
+      source: 'input',
+    };
+  }
+
+  if (iosSystemAllowed) {
     return {
       tone: 'warning',
       title: 'Salida del sistema forzada',
@@ -744,6 +868,8 @@ function buildBanner(view) {
       source: 'limitation',
     };
   }
+
+  if (!limitationCopy) return null;
 
   return {
     tone: limitationCopy.severity === 'error' ? 'error' : 'warning',
@@ -776,6 +902,9 @@ function buildPrimaryHint(view) {
   }
   if (view.plan.limitation === 'ios-unsupported' && !state.allowSystemOnUnsupported) {
     return 'Este navegador no puede usar el altavoz interno. Pulsa «Usar salida del sistema igualmente» para probar.';
+  }
+  if (view.zoomAvailableButUnused) {
+    return 'Hay un Zoom disponible, pero la entrada seleccionada es otra. Pulsa «Usar el Zoom» en el aviso.';
   }
   if (view.plan.sink === 'selected' && !view.selectedOutput) {
     return view.plan.needsOutputPicker
@@ -875,6 +1004,9 @@ function genericInputHelp(view) {
   if (!view.permissionReady) {
     return 'Pulsa «Volver a detectar» para conceder permiso al micrófono y ver los nombres reales.';
   }
+  if (state.listening && view.zoomAvailableButUnused) {
+    return `La captura activa es «${view.inputLabel}», no el Zoom. Pulsa «Usar el Zoom» en el aviso principal.`;
+  }
   if (view.zoomDetected) {
     if (view.selectedIsZoom) return 'Zoom G2 Four detectado. Se usará esta entrada.';
     return 'El Zoom está disponible, pero has elegido otra entrada.';
@@ -964,7 +1096,7 @@ function renderMain(view) {
   if (!state.listening) resetMeterDom();
 
   // Resumen de ruta
-  const hasInput = Boolean(view.selectedInput);
+  const hasInput = Boolean(view.displayedInput);
   const withoutPrefix = view.inputLabel.replace(
     /^(predeterminad[oa]|default)\s*[-–—:]\s*/i,
     '',
@@ -1038,7 +1170,8 @@ function renderDialog(view) {
         return { value: device.deviceId, label: label + (tags.length ? ` · ${tags.join(' · ')}` : '') };
       })
     : [{ value: '', label: 'No hay entradas disponibles', disabled: true }];
-  const inputValue = view.selectedInput?.deviceId ?? '';
+  const inputValue =
+    (state.listening ? view.displayedInput : view.selectedInput)?.deviceId ?? '';
   setSelectOptions(
     els.inputSelect,
     inputOptions,
@@ -1046,15 +1179,18 @@ function renderDialog(view) {
     JSON.stringify([inputOptions, inputValue]),
   );
   els.inputHelp.textContent = genericInputHelp(view);
-  els.inputHelp.dataset.tone = state.env.problem || state.permission === 'denied'
-    ? 'bad'
-    : view.zoomDetected && view.selectedIsZoom
-      ? 'ok'
-      : state.busy
-        ? ''
-        : view.permissionReady
-          ? 'warn'
-          : '';
+  els.inputHelp.dataset.tone =
+    state.env.problem || state.permission === 'denied'
+      ? 'bad'
+      : state.listening && view.zoomAvailableButUnused
+        ? 'warn'
+        : view.zoomDetected && view.usingZoom
+          ? 'ok'
+          : state.busy
+            ? ''
+            : view.permissionReady
+              ? 'warn'
+              : '';
 
   // Salida
   const concreteOutputs = getSelectableOutputs(view.outputs);
@@ -1168,13 +1304,14 @@ function buildReport(view = computeView()) {
     `Ruta activa: ${describeRoute(view.plan)} (${view.plan.reason})`,
     `Limitación: ${view.plan.limitation}`,
     `Estado: ${state.listening ? 'escuchando' : state.starting ? 'iniciando' : state.busy ? 'buscando' : 'detenido'}`,
-    `Zoom detectado: ${yesNo(view.zoomDetected)} · usando Zoom: ${yesNo(view.usingZoom)}`,
-    `Entrada seleccionada: ${view.selectedInput ? view.inputLabel : '—'} [${view.selectedInput?.deviceId ?? '—'}]`,
+    `Zoom detectado: ${yesNo(view.zoomDetected)} · usando Zoom: ${yesNo(view.usingZoom)} · Zoom disponible sin usar=${yesNo(view.zoomAvailableButUnused)}`,
+    `Entrada seleccionada: ${view.selectedInput ? view.selectedInputLabel : '—'} [${view.selectedInput?.deviceId ?? '—'}]`,
+    `Entrada en uso: ${view.displayedInput ? view.inputLabel : '—'} [${view.displayedInput?.deviceId ?? '—'}] · escuchando=${yesNo(state.listening)}`,
     `Salida seleccionada: ${selectedOutputLabel} [${view.selectedOutput?.deviceId ?? '—'}] · modo=${view.plan.sink}`,
     `AudioContext: ${metrics ? `state=${metrics.contextState} · sampleRate=${metrics.sampleRate} Hz · baseLatency=${formatMs(metrics.baseLatency)} · outputLatency=${formatMs(metrics.outputLatency)}` : 'sin sesión'}`,
     `sinkId: contexto=${metrics?.contextSinkId ?? '—'} · elemento=${metrics?.elementSinkId ?? '—'}`,
     `Pista activa: ${metrics?.trackLabel || '—'} · settings=${metrics?.trackSettings ? JSON.stringify(metrics.trackSettings) : '—'}`,
-    `Nivel: ${level ? formatDb(level.db) : '—'}`,
+    `Nivel: ${level ? `${formatDb(level.db)} · pico=${formatDb(level.dbPeak)}` : '—'}`,
     `Error: ${state.error ? `${state.error.title} (${state.error.code}) ${state.error.rawName ?? ''} ${state.error.rawMessage ?? ''}`.trim() : 'ninguno'}`,
     'Dispositivos:',
   ];
@@ -1208,15 +1345,24 @@ function publicDiagnostics() {
     listening: state.listening,
     routePref: state.routePref,
     plan: view.plan,
-    input: view.selectedInput
+    input: view.displayedInput
       ? {
-          deviceId: view.selectedInput.deviceId,
+          deviceId: view.displayedInput.deviceId,
           label: view.inputLabel,
-          rawLabel: view.selectedInput.label,
-          reason: view.inputPick.reason,
+          rawLabel: view.displayedInput.label,
+          reason: state.listening ? 'active-session' : view.inputPick.reason,
           isZoom: view.usingZoom,
+          active: state.listening,
+          selected:
+            view.selectedInput && state.listening
+              ? {
+                  deviceId: view.selectedInput.deviceId,
+                  label: view.selectedInputLabel,
+                }
+              : null,
         }
       : null,
+    zoomAvailableButUnused: view.zoomAvailableButUnused,
     output: view.selectedOutput
       ? {
           deviceId: view.selectedOutput.deviceId,
@@ -1280,6 +1426,9 @@ function paintMeter(db, peakDb) {
     children[i].classList.toggle('is-on', i < active);
   }
   els.levelDb.textContent = formatDb(db);
+  const clipping = Number.isFinite(peakDb) && peakDb > -0.5;
+  els.levelDb.classList.toggle('is-clipping', clipping);
+  els.levelDb.title = Number.isFinite(peakDb) ? `Pico: ${formatDb(peakDb)}` : '';
 }
 
 function resetMeterDom() {
@@ -1453,6 +1602,11 @@ async function startListening() {
   state.error = null;
   render();
 
+  // El candado se pide ya, pero no se espera antes de engine.start(): en la
+  // ruta <audio> el gesto del usuario debe seguir vivo para setSinkId/play.
+  const sessionLock = acquireSessionLock();
+  let lockSettled = false;
+
   try {
     const result = await engine.start({
       engine: plan.engine,
@@ -1463,6 +1617,12 @@ async function startListening() {
       outputLabel,
       volume: state.volume,
     });
+    const locked = await sessionLock;
+    lockSettled = true;
+    if (!locked) {
+      await engine.stop();
+      throw new SoundRelayError('ALREADY_LISTENING');
+    }
     state.session = result;
     state.metrics = result.metrics;
     state.listening = true;
@@ -1474,6 +1634,13 @@ async function startListening() {
     state.liveLevel = { db: -Infinity, peak: -Infinity };
     startMeter();
   } catch (error) {
+    if (!lockSettled) {
+      sessionLock
+        .then((locked) => {
+          if (locked) releaseHeldSessionLock();
+        })
+        .catch(() => {});
+    }
     const hadExplicitInput = Boolean(
       view.selectedInput.deviceId && !isDefaultDeviceId(view.selectedInput.deviceId),
     );
@@ -1499,6 +1666,7 @@ async function startListening() {
 async function stopListening({ reason = 'user' } = {}) {
   stopMeter();
   await engine.stop();
+  releaseHeldSessionLock();
   state.listening = false;
   state.session = null;
   state.metrics = null;
@@ -1576,6 +1744,26 @@ async function handleBannerAction(type, { fromDialog = false } = {}) {
       if (!isPermissionReady()) await runDetect();
       else await startListening();
       break;
+    case 'use-zoom': {
+      const zoomInput = getAudioInputs(state.devices).find(
+        (device) =>
+          isZoomLabel(device.label) || isZoomLabel(state.knownInputLabels[device.deviceId] || ''),
+      );
+      if (!zoomInput) {
+        await refreshDevices();
+        render();
+        break;
+      }
+      state.savedInputId = zoomInput.deviceId;
+      state.error = null;
+      savePrefs();
+      if (state.listening) {
+        await stopListening({ reason: 'switch-input' });
+      }
+      state.notice = 'Entrada cambiada al Zoom. Pulsa Iniciar escucha para empezar.';
+      render();
+      break;
+    }
     default:
       break;
   }
@@ -1769,12 +1957,14 @@ function bindEvents() {
 
   window.addEventListener('pagehide', () => {
     stopMeter({ resetDom: false });
+    releaseHeldSessionLock();
     void engine.stop();
   });
 
   window.addEventListener('pageshow', () => {
     // Si la página vuelve de la caché de navegación, la escucha ya se detuvo.
     if (state.listening && !engine.active) {
+      releaseHeldSessionLock();
       stopMeter();
       state.listening = false;
       state.session = null;

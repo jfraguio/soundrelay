@@ -537,6 +537,142 @@ test('en la ruta <audio>, si falla setSinkId ni siquiera pide el micrófono y de
   await context.close();
 });
 
+test('si hay Zoom pero está seleccionado el micrófono, lo avisa y permite cambiar al Zoom', async ({
+  browser,
+}) => {
+  const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
+    mocks: { zoom: true },
+  });
+
+  // El usuario elige explícitamente el micrófono interno en Dispositivos.
+  await page.locator('#open-settings').click();
+  await expect(page.locator('#input-select')).toHaveValue('zoom-input-test');
+  await page.locator('#input-select').selectOption('internal-mic-test');
+  await expect(page.locator('#input-select')).toHaveValue('internal-mic-test');
+  await page.locator('#close-settings').click();
+
+  await expect(page.locator('#banner-title')).toHaveText(
+    'El Zoom está disponible, pero hay otra entrada seleccionada',
+  );
+  await expect(page.locator('#banner-action')).toHaveText('Usar el Zoom');
+  await expect(page.locator('#zoom-detail')).toContainText('El Zoom está disponible');
+  await expect(page.locator('#primary-hint')).toContainText('Pulsa «Usar el Zoom»');
+  let diag = await getDiagnostics(page);
+  expect(diag.input.label).toBe('Micrófono interno');
+  expect(diag.usingZoom).toBe(false);
+  expect(diag.zoomAvailableButUnused).toBe(true);
+
+  // Si aun así inicia, la UI debe reflejar la captura real (micrófono) y seguir avisando.
+  await page.locator('#primary-button').click();
+  await waitForSignal(page);
+  diag = await getDiagnostics(page);
+  expect(diag.listening).toBe(true);
+  expect(diag.usingZoom).toBe(false);
+  expect(diag.input.label).toBe('Micrófono interno');
+  expect(diag.input.active).toBe(true);
+  expect(diag.zoomAvailableButUnused).toBe(true);
+  expect(diag.metrics.trackLabel).toBe('Micrófono interno');
+  await expect(page.locator('#banner-title')).toHaveText('Estás escuchando otra entrada, no el Zoom');
+  await expect(page.locator('#banner-body')).toContainText('Micrófono interno');
+  await expect(page.locator('#banner-action')).toHaveText('Usar el Zoom');
+  await expect(page.locator('#summary-input')).toHaveText('Micrófono interno');
+  await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
+  await expect(page.locator('#zoom-detail')).toContainText('Escuchando «Micrófono interno»');
+
+  await page.locator('#open-settings').click();
+  await expect(page.locator('#input-select')).toHaveValue('internal-mic-test');
+  await expect(page.locator('#input-help')).toContainText('no el Zoom');
+  await page.locator('#close-settings').click();
+
+  // «Usar el Zoom» detiene la captura del micrófono y deja seleccionado el Zoom.
+  await page.locator('#banner-action').click();
+  await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+  diag = await getDiagnostics(page);
+  expect(diag.prefs.inputId).toBe('zoom-input-test');
+  expect(diag.input.label).toBe('Zoom G2 Four: Audio (USB)');
+  expect(diag.usingZoom).toBe(true);
+  expect(diag.zoomAvailableButUnused).toBe(false);
+  await expect(page.locator('#banner')).toBeHidden();
+  await expect(page.locator('#zoom-chip-text')).toHaveText('Detectado');
+  await expect(page.locator('#primary-hint')).toContainText('Entrada cambiada al Zoom');
+  expect(await page.evaluate(() => window.__mockStream.getAudioTracks()[0].readyState)).toBe(
+    'ended',
+  );
+
+  await page.locator('#primary-button').click();
+  await waitForSignal(page);
+  diag = await getDiagnostics(page);
+  expect(diag.listening).toBe(true);
+  expect(diag.usingZoom).toBe(true);
+  expect(diag.input.label).toBe('Zoom G2 Four: Audio (USB)');
+  expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
+  await expect(page.locator('#banner')).toBeHidden();
+  await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
+  await expect(page.locator('#summary-input')).toHaveText('Zoom G2 Four');
+
+  await page.locator('#primary-button').click();
+  await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+  expectClean(pageErrors, consoleErrors);
+  await context.close();
+});
+
+test('solo una pestaña puede escuchar a la vez para no mezclar dos entradas', async ({
+  browser,
+}) => {
+  const { context, page, pageErrors, consoleErrors } = await openApp(browser, {
+    mocks: { zoom: true },
+  });
+  await page.locator('#primary-button').click();
+  await waitForSignal(page);
+
+  const page2 = await context.newPage();
+  const pageErrors2 = [];
+  const consoleErrors2 = [];
+  page2.on('pageerror', (error) => pageErrors2.push(error.message));
+  page2.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors2.push(message.text());
+  });
+  await page2.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await page2.waitForFunction(() => typeof window.soundrelayDiagnostics === 'function');
+  await page2.waitForTimeout(150);
+
+  await page2.locator('#primary-button').click();
+  await expect(page2.locator('#banner-title')).toHaveText(
+    'SoundRelay ya está escuchando en otra pestaña',
+  );
+  await expect(page2.locator('#banner-body')).toContainText('Solo puede haber una escucha activa');
+  await expect(page2.locator('#banner-action')).toHaveText('Reintentar');
+  await expect(page2.locator('#primary-label')).toHaveText('Iniciar escucha');
+
+  let diag2 = await getDiagnostics(page2);
+  expect(diag2.listening).toBe(false);
+  expect(diag2.error.code).toBe('ALREADY_LISTENING');
+  expect(await page2.evaluate(() => window.__mockStream.getAudioTracks()[0].readyState)).toBe(
+    'ended',
+  );
+  // La primera pestaña sigue escuchando sin interrupciones.
+  expect((await getDiagnostics(page)).listening).toBe(true);
+  expect((await getDiagnostics(page)).error).toBeNull();
+
+  // Al detener la primera, la segunda puede reintentar.
+  await page.locator('#primary-button').click();
+  await page.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+  await page2.locator('#banner-action').click();
+  await waitForSignal(page2);
+  diag2 = await getDiagnostics(page2);
+  expect(diag2.listening).toBe(true);
+  expect(diag2.error).toBeNull();
+
+  await page2.locator('#primary-button').click();
+  await page2.waitForFunction(() => !window.soundrelayDiagnostics().listening);
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors2).toEqual([]);
+  expect(consoleErrors2).toEqual([]);
+  await context.close();
+});
+
 test('accesibilidad: sin violaciones WCAG A/AA en inicio, escucha y ajustes', async ({ browser }) => {
   const { context, page, pageErrors, consoleErrors } = await openApp(browser, { mocks: { zoom: true } });
   const scan = async () => {

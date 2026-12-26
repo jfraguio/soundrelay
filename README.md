@@ -24,9 +24,16 @@ sale del dispositivo.
   por USB**, en las plataformas que lo permiten.
 - Interfaz mínima en español: estado del Zoom, botón grande de iniciar/detener escucha,
   medidor de nivel, latencia estimada y avisos claros si algo no se puede hacer.
+- **Protección contra capturar el micrófono por error**: si hay un Zoom disponible pero
+  está seleccionada otra entrada, muestra un aviso prioritario con botón «Usar el Zoom»;
+  mientras se escucha, la UI refleja siempre la entrada realmente activa, no la
+  seleccionada. «Predeterminado» deja de preferirse en cuanto aparece un Zoom.
+- **Una sola pestaña escuchando a la vez** (Web Locks): si otra pestaña de SoundRelay ya
+  está capturando, la segunda lo indica y no mezcla dos entradas.
+- Medidor con aviso visual de saturación (dBFS en rojo si el pico supera −0,5 dBFS).
 - Panel de «Dispositivos» con selección manual de entrada, salida, volumen, motor de
-  salida, guía para Android/iPhone/ordenador, diagnóstico técnico y botón para copiar el
-  informe.
+  salida, guía para Android/iPhone/ordenador, nota «Si suena distinto al Volca»,
+  diagnóstico técnico y botón para copiar el informe.
 - Funciona en móvil y ordenador; se adapta a lo que expone cada navegador.
 
 ## Cómo decide la ruta de audio
@@ -60,7 +67,10 @@ Motivos clave:
   conectado, así que la app marca el error, desactiva el botón y ofrece «Usar salida del
   sistema igualmente» solo si el usuario lo pide expresamente.
 - La señal de entrada es la del Zoom **después de sus efectos**; el Volca no se captura
-  directamente.
+  directamente. Ojo: el USB del G2 Four solo lleva la cadena del jack **INPUT** (efectos →
+  amp/cab → looper/rhythm → Master EQ → USB); la entrada **AUX IN** va directa a
+  OUTPUT/PHONES y no sale por USB. SoundRelay no aplica EQ ni efectos: a volumen 100 %
+  entrega la señal que recibe, sin más.
 
 ## Inicio rápido en local
 
@@ -193,6 +203,8 @@ enumerados, `sinkId`, latencia publicada y error. No incluye audio.
 | «Zoom no detectado» en ordenador | El navegador ve el micrófono interno pero no el Zoom | Revisa cable/puerto; elige la entrada correcta en «Dispositivos» |
 | «Zoom no identificado» en Android | Chrome Android no expone el nombre USB; usa la entrada predeterminada | Toca el Volca y mira el medidor; si se mueve, es el Zoom |
 | En Android suena por el Zoom | La salida multimedia de Android sigue en el Zoom | Panel de volumen/notificación multimedia → salida → «Este teléfono» |
+| **Suena muy distinto al Volca** | El G2 Four aplica efectos + amp/cab + Master EQ a la cadena del INPUT; el Volca es un sintetizador de línea y el INPUT es mono de instrumento, así que puede saturar o sonar muy coloreado. Si está en AUX IN, ni siquiera sale por USB | En «Dispositivos → Si suena distinto al Volca»: conecta el Volca al **INPUT** de 6,35 mm, baja su volumen para no saturar, elige un patch limpio o desactiva amp/cab, y comprueba que el medidor no llega a 0 dBFS en rojo |
+| **Se oyen dos señales o entra audio por USB y por el micro** | Una sola pestaña de SoundRelay solo captura una entrada. Lo habitual es que quede otra pestaña/app con el micrófono abierto, que el permiso haya quedado en el micrófono o que la entrada seleccionada no sea el Zoom | Cierra todas las pestañas de SoundRelay y cualquier app que use el micro; abre `http://localhost:4173` una sola vez, recarga y comprueba que en «Entrada de audio» aparece `ZOOM G2/G2X FOUR`. Si hay un aviso «Usar el Zoom», púlsalo. El bloqueo entre pestañas ya impide que la segunda empiece a escuchar |
 | En iPhone suena por el Zoom | iOS < 26, o iOS 26 no está aplicando el cambio de salida al `<audio>` | Actualiza; si ya estás en 26+, envía el informe y prueba «Motor de salida → Elemento `<audio>`» y `?route=direct` para comparar |
 | En iPhone no aparece un altavoz concreto en «Salida» | Safari no lo está exponiendo tras el permiso | Pulsa «Volver a detectar»; si sigue sin aparecer, prueba «Elemento `<audio>`» y envía el informe |
 | «Permiso de micrófono denegado» | Permiso bloqueado para el sitio | Candado/«aA» → Permisos → Micrófono → Permitir; «Volver a detectar» |
@@ -215,7 +227,7 @@ Esta es la **primera versión local**, no publicada. Se ha validado con:
 - **21 pruebas unitarias** (`npm test`): detección de etiquetas Zoom/altavoz, selección de
   dispositivos, planificación de rutas por plataforma, mensajes de error y restricciones
   de captura.
-- **11 pruebas E2E** (`npm run test:e2e`) en Chrome 159 de escritorio, con Chrome real y
+- **13 pruebas E2E** (`npm run test:e2e`) en Chrome 159 de escritorio, con Chrome real y
   salidas de audio reales de este Mac:
   - captura simulada con una señal de 440 Hz generada por Web Audio (el dispositivo falso
     de captura de Chrome se queda colgado en este entorno),
@@ -223,9 +235,17 @@ Esta es la **primera versión local**, no publicada. Se ha validado con:
     integrado,
   - ambas rutas (directa y `<audio>`), medidor, fallo de `setSinkId` en las dos rutas,
     desconexión de entrada, permiso denegado y recuperación,
+  - aviso y cambio al Zoom cuando está seleccionado el micrófono, bloqueo de una segunda
+    pestaña mediante Web Locks,
   - estados simulados de Android, iOS 26 e iOS 18,
   - auditoría automática con axe-core: sin violaciones WCAG 2.1 A/AA en inicio, escucha y
     ajustes.
+
+Además se comprobó con Chrome real y el **ZOOM G2/G2X FOUR conectado a este Mac** que
+`enumerateDevices()` lo lista como `ZOOM G2/G2X FOUR (1686:072f)`, que la app lo elige
+frente al micrófono interno y que la pista capturada tiene `channelCount: 2`,
+`sampleRate: 44100`, `echoCancellation/noiseSuppression/autoGainControl: false` y el mismo
+`deviceId` del Zoom.
 
 **No se ha podido probar con hardware real** (no hay Zoom G2 Four ni móvil conectados en
 este entorno). En particular, quedan por confirmar:

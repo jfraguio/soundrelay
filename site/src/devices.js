@@ -109,17 +109,27 @@ export function pickInputDevice(inputs = [], savedId = '') {
   const list = inputs.filter(isAudioInput);
   if (!list.length) return { device: null, reason: 'none' };
 
+  const zoom = list.find((device) => isZoomLabel(device.label));
+
   if (savedId) {
     const saved = list.find((device) => device.deviceId === savedId);
-    if (saved) return { device: saved, reason: 'saved' };
+    if (saved) {
+      // «Predeterminado» no es una elección explícita de micrófono: si hay un
+      // Zoom conectado, debe ganar el Zoom. El micrófono integrado suele ser
+      // justo la entrada predeterminada del sistema.
+      if (zoom && isDefaultDeviceId(saved.deviceId)) {
+        return { device: zoom, reason: 'zoom' };
+      }
+      return { device: saved, reason: 'saved' };
+    }
     // Algunos navegadores usan "" en lugar de "default".
     if (isDefaultDeviceId(savedId)) {
+      if (zoom) return { device: zoom, reason: 'zoom' };
       const fallbackDefault = list.find((device) => isDefaultDeviceId(device.deviceId));
       if (fallbackDefault) return { device: fallbackDefault, reason: 'saved' };
     }
   }
 
-  const zoom = list.find((device) => isZoomLabel(device.label));
   if (zoom) return { device: zoom, reason: 'zoom' };
 
   const systemDefault = list.find((device) => isDefaultDeviceId(device.deviceId));
