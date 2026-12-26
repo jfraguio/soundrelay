@@ -72,6 +72,9 @@ const platform = detectPlatform({
   userAgent: navigator.userAgent,
   platform: navigator.platform ?? '',
   maxTouchPoints: navigator.maxTouchPoints ?? 0,
+  uaDataPlatform: navigator.userAgentData?.platform ?? '',
+  uaDataMobile:
+    typeof navigator.userAgentData?.mobile === 'boolean' ? navigator.userAgentData.mobile : null,
 });
 
 const env = detectEnvironment();

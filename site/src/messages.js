@@ -230,7 +230,7 @@ export function getLimitationCopy(limitation, { platform = {}, permission = 'unk
       return {
         severity: 'warning',
         title: 'Salida del sistema',
-        body: 'El navegador no permite elegir el altavoz; se usará la salida predeterminada.',
+        body: 'El navegador no permite elegir el altavoz; cámbialo en los ajustes de sonido del sistema.',
         action: null,
         actionLabel: '',
       };

@@ -196,6 +196,18 @@ test('detectPlatform distingue iOS, Android, macOS y navegadores', () => {
   assert.equal(win.os, 'windows');
   assert.equal(win.browser, 'firefox');
   assert.equal(win.isFirefox, true);
+
+  // Chrome Android con «Sitio de escritorio»: el UA parece Linux, pero
+  // userAgentData sigue delatando Android.
+  const androidDesktopUa = detectPlatform({
+    userAgent:
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36',
+    platform: 'Linux x86_64',
+    maxTouchPoints: 5,
+    uaDataPlatform: 'Android',
+  });
+  assert.equal(androidDesktopUa.isAndroid, true);
+  assert.equal(androidDesktopUa.isMobile, true);
 });
 
 test('planAudioRoute: Chrome de escritorio usa Web Audio directo con salida seleccionada', () => {

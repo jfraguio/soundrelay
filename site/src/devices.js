@@ -199,13 +199,23 @@ export function sortOutputsForSelect(outputs = []) {
  * La capacidad real SIEMPRE se comprueba en tiempo de ejecución; esto solo
  * sirve para mostrar instrucciones adecuadas.
  */
-export function detectPlatform({ userAgent = '', platform = '', maxTouchPoints = 0 } = {}) {
+export function detectPlatform({
+  userAgent = '',
+  platform = '',
+  maxTouchPoints = 0,
+  uaDataPlatform = '',
+  uaDataMobile = null,
+} = {}) {
   const ua = String(userAgent);
   const plat = String(platform);
+  const uaDataOs = String(uaDataPlatform || '');
 
   const isIPadDesktopMode = /Macintosh/i.test(ua) && Number(maxTouchPoints) > 1;
-  const isIOS = /iPad|iPhone|iPod/i.test(ua) || isIPadDesktopMode;
-  const isAndroid = /Android/i.test(ua);
+  const isIOS =
+    /iPad|iPhone|iPod/i.test(ua) || isIPadDesktopMode || /^iOS$/i.test(uaDataOs);
+  // Chrome Android con «Sitio de escritorio» puede ocultar «Android» del UA,
+  // pero navigator.userAgentData.platform sigue siendo Android.
+  const isAndroid = /Android/i.test(ua) || /^Android$/i.test(uaDataOs);
 
   let os = 'other';
   let osMajor = null;
@@ -277,7 +287,7 @@ export function detectPlatform({ userAgent = '', platform = '', maxTouchPoints =
   }
 
   // iPadOS en modo escritorio se anuncia como Macintosh + Safari.
-  const isMobile = isIOS || isAndroid;
+  const isMobile = isIOS || isAndroid || uaDataMobile === true;
   const isChromium = ['chrome', 'edge', 'opera', 'samsung'].includes(browser);
 
   return {
