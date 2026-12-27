@@ -281,8 +281,10 @@ export class SoundRelayEngine {
       gain = ctx.createGain();
       gain.gain.value = clamp(opts.volume, 0, MAX_GAIN);
 
-      source.connect(analyser);
-      analyser.connect(gain);
+      // El analizador va después de la ganancia para que el medidor y el aviso
+      // de saturación reflejen el nivel real que sale hacia el altavoz.
+      source.connect(gain);
+      gain.connect(analyser);
 
       if (opts.engine === 'element') {
         if (opts.sink === 'selected' && !opts.outputId) {
@@ -291,7 +293,7 @@ export class SoundRelayEngine {
         if (!dest) {
           throw new SoundRelayError('PLAYBACK_FAILED', 'No se pudo preparar la salida de audio.');
         }
-        gain.connect(dest);
+        analyser.connect(dest);
         stage = 'playback';
         try {
           await prePlay;
@@ -327,7 +329,7 @@ export class SoundRelayEngine {
             );
           }
         }
-        gain.connect(ctx.destination);
+        analyser.connect(ctx.destination);
       }
 
       // Asegura que el contexto esté corriendo (autoplay policy, iOS, etc.).

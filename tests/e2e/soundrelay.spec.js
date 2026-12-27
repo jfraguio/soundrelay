@@ -120,6 +120,7 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo'
 
   // Volumen: se puede subir en caliente hasta 400 % (+12 dB) sin tocar la señal.
   expect(diag.metrics.gainValue).toBeCloseTo(1, 1);
+  const baseDb = diag.level.db;
   await page.locator('#volume-range').evaluate((element) => {
     element.value = '200';
     element.dispatchEvent(new Event('input', { bubbles: true }));
@@ -129,9 +130,19 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo'
     const data = window.soundrelayDiagnostics();
     return Boolean(data.listening) && data.metrics.gainValue > 1.8;
   });
+  // El medidor va después de la ganancia: debe reflejar el nivel real de salida.
+  await page.waitForFunction(
+    (previousDb) => {
+      const data = window.soundrelayDiagnostics();
+      return Boolean(data.listening) && data.level.db > previousDb + 3;
+    },
+    baseDb,
+    { timeout: 5000 },
+  );
   diag = await getDiagnostics(page);
   expect(diag.prefs.volume).toBeCloseTo(2, 5);
   expect(diag.metrics.gainValue).toBeGreaterThan(1.8);
+  expect(diag.level.db).toBeGreaterThan(baseDb + 3);
   await expect(page.locator('#volume-range')).toHaveAttribute('aria-valuetext', /200 % \(\+6,0 dB\)/);
 
   // Detener: libera pista, medidor y estado.

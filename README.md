@@ -88,8 +88,8 @@ Del diagrama de señal del manual (página 6):
 - **El USB va antes del mando Master del Zoom**: girar el volumen físico del G2 Four sube
   OUTPUT/PHONES, pero no necesariamente el nivel que llega por USB. Por eso el USB puede
   sonar bajo aunque el Zoom se oiga fuerte por sus salidas físicas.
-- SoundRelay no aplica EQ ni efectos: `fuente → analizador → ganancia (1,0 por defecto,
-  hasta 4,0) → salida`, a 44,1 kHz. El control **Volumen** permite subir hasta +12 dB
+- SoundRelay no aplica EQ ni efectos: `fuente → ganancia (1,0 por defecto, hasta 4,0)
+  → analizador → salida`, a 44,1 kHz. El control **Volumen** permite subir hasta +12 dB
   señales bajas; si el medidor se pone en rojo (pico > −0,5 dBFS), la señal ya satura.
 
 Para conservar el timbre del Volca: conéctalo al INPUT, baja su volumen, elige un patch
