@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#0d0b0a" />
@@ -13,12 +13,16 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="application-name" content="SoundRelay" />
+    <meta name="apple-mobile-web-app-title" content="SoundRelay" />
     <meta
       name="description"
       content="Escucha en directo por el altavoz de tu móvil el audio que llega de un Zoom G2 Four por USB-C. Todo ocurre en tu navegador."
     />
     <title>SoundRelay · Volca → Zoom → USB</title>
     <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon-180.png" sizes="180x180" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
@@ -63,6 +67,22 @@
                 <div class="select-wrap">
                   <select id="output-select"></select>
                 </div>
+              </div>
+              <div class="control control--volume">
+                <div class="control__head">
+                  <label class="panel__label" for="volume-range">Volumen</label>
+                  <output id="volume-value" class="control__value" for="volume-range">100 %</output>
+                </div>
+                <input
+                  id="volume-range"
+                  class="volume"
+                  type="range"
+                  min="0"
+                  max="400"
+                  step="5"
+                  value="100"
+                  aria-label="Volumen de escucha"
+                />
               </div>
             </section>
 

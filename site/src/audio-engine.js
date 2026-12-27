@@ -13,6 +13,8 @@ import { isDefaultDeviceId } from './devices.js';
 import { SoundRelayError, describeError } from './messages.js';
 
 const TARGET_SAMPLE_RATE = 44100;
+/** Ganancia máxima: 4× = +12 dB. */
+const MAX_GAIN = 4;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, Number(value) || 0));
@@ -277,7 +279,7 @@ export class SoundRelayEngine {
       analyser.maxDecibels = 0;
 
       gain = ctx.createGain();
-      gain.gain.value = clamp(opts.volume, 0, 1);
+      gain.gain.value = clamp(opts.volume, 0, MAX_GAIN);
 
       source.connect(analyser);
       analyser.connect(gain);
@@ -424,7 +426,7 @@ export class SoundRelayEngine {
   }
 
   setVolume(volume) {
-    const value = clamp(volume, 0, 1);
+    const value = clamp(volume, 0, MAX_GAIN);
     const session = this.session;
     if (!session?.gain) return;
     const now = session.ctx.currentTime;
@@ -486,6 +488,7 @@ export class SoundRelayEngine {
       sampleRate: ctx.sampleRate,
       baseLatency: Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : null,
       outputLatency: Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : null,
+      gainValue: session.gain ? Number(session.gain.gain.value) : null,
       contextSinkId: sinkIdToString(ctx.sinkId),
       elementSinkId: audio ? sinkIdToString(audio.sinkId) : null,
       elementPaused: audio ? Boolean(audio.paused) : null,

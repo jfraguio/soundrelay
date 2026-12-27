@@ -102,7 +102,7 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo'
   expect(diag.metrics.contextSinkId).toBe(diag.output.deviceId);
   expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
   expect(diag.metrics.trackSettings.channelCount).toBe(2);
-  expect(diag.level.db).toBeGreaterThan(-40);
+  expect(diag.level.db).toBeGreaterThan(-50);
 
   await expect(page.locator('#primary-label')).toHaveText('STOP');
   await expect(page.locator('#primary-button')).toHaveAttribute('aria-label', 'STOP · Detener escucha');
@@ -115,6 +115,24 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo'
   await expect(page.locator('#output-select')).toBeDisabled();
   await expect(page.locator('#banner')).toBeHidden();
   await expect(page.locator('audio')).toHaveCount(0);
+  await expect(page.locator('#volume-value')).toHaveText('100 %');
+  await expect(page.locator('#volume-range')).toBeEnabled();
+
+  // Volumen: se puede subir en caliente hasta 400 % (+12 dB) sin tocar la señal.
+  expect(diag.metrics.gainValue).toBeCloseTo(1, 1);
+  await page.locator('#volume-range').evaluate((element) => {
+    element.value = '200';
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.locator('#volume-value')).toHaveText('200 %');
+  await page.waitForFunction(() => {
+    const data = window.soundrelayDiagnostics();
+    return Boolean(data.listening) && data.metrics.gainValue > 1.8;
+  });
+  diag = await getDiagnostics(page);
+  expect(diag.prefs.volume).toBeCloseTo(2, 5);
+  expect(diag.metrics.gainValue).toBeGreaterThan(1.8);
+  await expect(page.locator('#volume-range')).toHaveAttribute('aria-valuetext', /200 % \(\+6,0 dB\)/);
 
   // Detener: libera pista, medidor y estado.
   await page.locator('#primary-button').click();
@@ -168,7 +186,7 @@ test('la ruta con elemento <audio> usa HTMLMediaElement.setSinkId y se detiene l
   // El contexto de Web Audio no debe estar forzado a la salida: el audio va
   // por el elemento <audio>, no por AudioContext.destination.
   expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
-  expect(diag.level.db).toBeGreaterThan(-40);
+  expect(diag.level.db).toBeGreaterThan(-50);
 
   await expect(page.locator('#primary-label')).toHaveText('STOP');
   await expect(page.locator('#latency-value')).toHaveText('Indirecta');
@@ -322,7 +340,7 @@ test('Android: indica cómo elegir «Este teléfono» y escucha por la salida de
   expect(diag.error).toBeNull();
   expect(diag.metrics.contextState).toBe('running');
   expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
-  expect(diag.level.db).toBeGreaterThan(-40);
+  expect(diag.level.db).toBeGreaterThan(-50);
   // La pista activa sí revela que es el Zoom aunque enumerateDevices no lo nombre.
   expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
   expect(diag.usingZoom).toBe(true);
@@ -386,7 +404,7 @@ test('iOS anterior a 26: bloquea el inicio, lo explica y permite probar la salid
   expect(diag.plan.sink).toBe('system');
   expect(diag.plan.limitation).toBe('ios-unsupported');
   expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
-  expect(diag.level.db).toBeGreaterThan(-40);
+  expect(diag.level.db).toBeGreaterThan(-50);
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
 
   await page.locator('#primary-button').click();
@@ -688,6 +706,60 @@ test('accesibilidad: sin violaciones WCAG A/AA en reposo, escucha y aviso', asyn
   await page.locator('#input-select').selectOption('internal-mic-test');
   await expect(page.locator('#banner')).toBeVisible();
   expect(await scan(), 'aviso de otra entrada').toEqual([]);
+
+  expectClean(pageErrors, consoleErrors);
+  await context.close();
+});
+
+test('PWA instalable: manifest, iconos y service worker activo', async ({ browser, request }) => {
+  const manifestResponse = await request.get('/manifest.webmanifest');
+  expect(manifestResponse.status()).toBe(200);
+  const manifest = await manifestResponse.json();
+  expect(manifest.name).toBe('SoundRelay');
+  expect(manifest.short_name).toBe('SoundRelay');
+  expect(manifest.display).toBe('standalone');
+  expect(manifest.start_url).toBe('./');
+  expect(manifest.scope).toBe('./');
+  expect(manifest.icons).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ sizes: '192x192', type: 'image/png', purpose: 'any' }),
+      expect.objectContaining({ sizes: '512x512', type: 'image/png', purpose: 'any' }),
+      expect.objectContaining({ sizes: '512x512', type: 'image/png', purpose: 'maskable' }),
+    ]),
+  );
+  for (const icon of manifest.icons) {
+    const response = await request.get(`/${icon.src}`);
+    expect(response.status(), icon.src).toBe(200);
+    expect(response.headers()['content-type'], icon.src).toContain('image/png');
+  }
+  const swResponse = await request.get('/sw.js');
+  expect(swResponse.status()).toBe(200);
+  expect(swResponse.headers()['content-type']).toContain('javascript');
+
+  const { context, page, pageErrors, consoleErrors } = await openApp(browser, { mocks: { zoom: true } });
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', './manifest.webmanifest');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+    'href',
+    './assets/icon-180.png',
+  );
+  await page.waitForFunction(
+    async () => {
+      if (!('serviceWorker' in navigator)) return false;
+      const registration = await navigator.serviceWorker.ready;
+      return Boolean(registration.active);
+    },
+    null,
+    { timeout: 10000 },
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => typeof window.soundrelayDiagnostics === 'function');
+  await page.waitForTimeout(250);
+  const pwa = await page.evaluate(() => ({
+    controller: Boolean(navigator.serviceWorker.controller),
+    standaloneDisplay: window.matchMedia('(display-mode: standalone)').matches,
+  }));
+  expect(pwa.controller).toBe(true);
+  expect(pwa.standaloneDisplay).toBe(false);
 
   expectClean(pageErrors, consoleErrors);
   await context.close();

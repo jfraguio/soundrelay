@@ -1,6 +1,6 @@
 {
   "name": "soundrelay",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "Escucha en directo por el altavoz de tu móvil el audio que llega de un Zoom G2 Four por USB-C. 100 % front-end.",

@@ -26,10 +26,11 @@ import {
   isSoundRelayError,
 } from './messages.js';
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.2';
 const STORAGE_KEY = 'soundrelay.prefs.v2';
 const ROUTE_VALUES = ['auto', 'direct', 'element', 'system'];
 const BAR_COUNT = 16;
+const MAX_VOLUME_PCT = 400; // 4× = +12 dB
 const SESSION_LOCK_NAME = 'soundrelay:listening';
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +42,8 @@ const els = {
   zoomDetail: $('zoom-detail'),
   inputSelect: $('input-select'),
   outputSelect: $('output-select'),
+  volumeRange: $('volume-range'),
+  volumeValue: $('volume-value'),
   primaryButton: $('primary-button'),
   primaryLabel: $('primary-label'),
   primaryCaption: $('primary-caption'),
@@ -96,6 +99,7 @@ const state = {
   activeInputId: '',
   savedInputId: prefs.inputId,
   savedOutputId: prefs.outputId,
+  volume: prefs.volume,
   routePref: prefs.route,
   allowSystemOnUnsupported: false,
   error: null,
@@ -126,7 +130,7 @@ function clamp(value, min, max) {
 }
 
 function loadPrefs() {
-  const result = { inputId: '', outputId: '', route: 'auto' };
+  const result = { inputId: '', outputId: '', volume: 1, route: 'auto' };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -134,6 +138,9 @@ function loadPrefs() {
       if (parsed && typeof parsed === 'object') {
         if (typeof parsed.inputId === 'string') result.inputId = parsed.inputId;
         if (typeof parsed.outputId === 'string') result.outputId = parsed.outputId;
+        if (typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)) {
+          result.volume = clamp(parsed.volume, 0, MAX_VOLUME_PCT / 100);
+        }
       }
     }
   } catch {
@@ -158,6 +165,7 @@ function savePrefs() {
       JSON.stringify({
         inputId: state.savedInputId,
         outputId: state.savedOutputId,
+        volume: state.volume,
       }),
     );
   } catch {
@@ -804,6 +812,26 @@ function renderSelects(view) {
   els.outputSelect.disabled = locked || concrete.length === 0;
 }
 
+function formatGainDb(volume) {
+  if (!(volume > 0)) return '−∞ dB';
+  const db = 20 * Math.log10(volume);
+  return `${db >= 0 ? '+' : '−'}${Math.abs(db).toFixed(1).replace('.', ',')} dB`;
+}
+
+function paintVolume() {
+  const pct = Math.round(state.volume * 100);
+  if (document.activeElement !== els.volumeRange) {
+    els.volumeRange.value = String(pct);
+  }
+  els.volumeValue.textContent = `${pct} %`;
+  els.volumeValue.dataset.boost = String(pct > 100);
+  els.volumeRange.style.setProperty('--fill', `${(pct / MAX_VOLUME_PCT) * 100}%`);
+  els.volumeRange.setAttribute(
+    'aria-valuetext',
+    state.volume > 0 ? `${pct} % (${formatGainDb(state.volume)})` : '0 % (silencio)',
+  );
+}
+
 function renderTransport(view) {
   const busy = state.busy || state.starting;
   const disabled =
@@ -889,6 +917,7 @@ function buildDebugReport(view = computeView()) {
     `Entrada seleccionada: ${view.selectedInput ? `${view.selectedInputLabel} [${view.selectedInput.deviceId}]` : '—'}`,
     `Entrada activa: ${view.displayedInput ? `${view.inputLabel} [${view.displayedInput.deviceId}]` : '—'} · usandoZoom=${yesNo(view.usingZoom)}`,
     `Salida: ${outputText} · preferencia=${state.savedOutputId || 'auto'}`,
+    `Volumen: ${Math.round(state.volume * 100)} % (${formatGainDb(state.volume)})`,
     `AudioContext: ${metrics ? `state=${metrics.contextState} · sampleRate=${metrics.sampleRate} · baseLatency=${formatMs(metrics.baseLatency)} · outputLatency=${formatMs(metrics.outputLatency)}` : 'sin sesión'}`,
     `sinkId: contexto=${metrics?.contextSinkId ?? '—'} · elemento=${metrics?.elementSinkId ?? '—'} · elementPaused=${metrics?.elementPaused ?? '—'}`,
     `Pista: ${metrics?.trackLabel || '—'} · settings=${metrics?.trackSettings ? JSON.stringify(metrics.trackSettings) : '—'}`,
@@ -912,6 +941,7 @@ function render() {
   const view = computeView();
   renderStatus(view);
   renderSelects(view);
+  paintVolume();
   renderTransport(view);
   renderBanner(view);
   paintLatency(view);
@@ -1061,6 +1091,7 @@ function publicDiagnostics() {
     prefs: {
       inputId: state.savedInputId,
       outputId: state.savedOutputId,
+      volume: state.volume,
       route: state.routePref,
     },
   };
@@ -1207,7 +1238,7 @@ async function startListening() {
       inputLabel: view.inputLabel,
       outputId,
       outputLabel,
-      volume: 1,
+      volume: state.volume,
     });
     const locked = await sessionLock;
     lockSettled = true;
@@ -1374,6 +1405,14 @@ function bindEvents() {
     render();
   });
 
+  els.volumeRange.addEventListener('input', () => {
+    const pct = clamp(Number(els.volumeRange.value), 0, MAX_VOLUME_PCT);
+    state.volume = pct / 100;
+    engine.setVolume(state.volume);
+    paintVolume();
+    savePrefs();
+  });
+
   els.bannerAction.addEventListener('click', () => {
     const type = els.bannerAction.dataset.action;
     if (type) void handleBannerAction(type);
@@ -1450,9 +1489,21 @@ async function copyDebugReport() {
   }, 2200);
 }
 
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  const register = () => {
+    navigator.serviceWorker.register('./sw.js').catch((error) => {
+      console.warn('SoundRelay: no se pudo registrar el service worker.', error);
+    });
+  };
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
+}
+
 async function boot() {
   initMeter();
   bindEvents();
+  registerServiceWorker();
 
   if (state.env.problem) {
     state.error = describeError(new SoundRelayError(state.env.problem));

@@ -42,9 +42,14 @@ El diagrama de bloques del manual (página 6, «Signal flow») y las especificac
   estéreo y que el nivel pueda saturar la entrada si se sube. Además, los patches del
   G2 Four están pensados para guitarra e incluyen amp/cab y Master EQ, que colorean
   fuertemente un sintetizador.
+- El USB se toma **antes del volumen general (Master volume)**. Girar el mando físico
+  Master del Zoom sube OUTPUT/PHONES, pero no ese nivel USB; por eso el USB puede llegar
+  bajo aunque el Zoom suene fuerte por sus salidas. Para compensarlo sin alterar el tono,
+  SoundRelay v0.2.1 añade un control **Volumen** de ganancia digital de 0 a 4× (+12 dB).
 - SoundRelay no aplica EQ, compresor ni efectos: el grafo es `fuente → analizador →
-  ganancia (1,0 por defecto) → salida`, a 44,1 kHz. Si el medidor marca rojo (pico
-  > −0,5 dBFS), la señal ya llega saturada desde el Zoom o desde el Volca.
+  ganancia (1,0 por defecto, hasta 4,0) → salida`, a 44,1 kHz. Si el medidor marca rojo
+  (pico > −0,5 dBFS), la señal ya llega saturada desde el Zoom, desde el Volca o por la
+  ganancia aplicada.
 
 Por eso, si el resultado no se parece al Volca, hay que revisar el patch y la conexión
 (INPUT, no AUX IN) antes de culpar a la captura. La interfaz v0.2.0 es un panel mínimo sin
