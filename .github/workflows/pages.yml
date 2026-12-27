@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Preparar Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -32,11 +32,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Preparar SDK de Android
-        uses: android-actions/setup-android@v3
-
       - name: Instalar plataforma y build-tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -path '*/bin/sdkmanager' -print -quit)"
+          fi
+          echo "Usando $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="${ANDROID_HOME:-/usr/local/lib/android/sdk}" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Pruebas unitarias
         run: gradle -p android testDebugUnitTest --no-daemon --stacktrace
