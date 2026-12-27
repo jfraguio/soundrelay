@@ -170,8 +170,10 @@ public final class AudioRelayEngine {
 
                         final AudioDeviceInfo initialInput = candidateRecord.getRoutedDevice();
                         final AudioDeviceInfo initialOutput = candidateTrack.getRoutedDevice();
+                        final AudioRecord activeRecord = candidateRecord;
+                        final AudioTrack activeTrack = candidateTrack;
                         worker = new Thread(() -> runLoop(
-                                candidateRecord, candidateTrack, chunkBytes),
+                                activeRecord, activeTrack, chunkBytes),
                                 "soundrelay-audio");
                         worker.start();
                         mainHandler.post(() -> {
