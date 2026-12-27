@@ -28,8 +28,9 @@ La app nativa usa las APIs de audio de Android:
 
 ## Descargar e instalar
 
-1. En el móvil Android, abre https://fraguio.com/soundrelay/ o pulsa **SoundRelay** en
-   https://fraguio.com/. La descarga del APK (`soundrelay.apk`) se inicia automáticamente.
+1. En el móvil Android, abre https://fraguio.com/mobile-apps/ y pulsa
+   **SOUNDRELAY (ANDROID)**. También puedes abrir https://fraguio.com/soundrelay/ para
+   que la descarga del APK (`soundrelay.apk`) se inicie automáticamente.
 2. Abre el archivo descargado. Si Android lo pide, activa **Instalar apps desconocidas**
    para el navegador o el gestor de archivos.
 3. Requisitos: Android 7.0 o superior (API 24+) y un cable USB-C de datos (o adaptador OTG).
@@ -44,9 +45,11 @@ secreto; sirve para que las actualizaciones se instalen encima de la versión an
    jack **INPUT** del Zoom (el AUX IN no se envía por USB).
 2. Abre **SoundRelay** y permite el permiso de micrófono (es necesario para leer la entrada
    USB).
-3. En **Entrada**, deja **Automático · Zoom G2 Four · USB** (o elige la entrada USB a mano).
-4. En **Salida**, deja **Automático · Altavoz interno**. La app nunca elige el Zoom como
-   salida automáticamente.
+3. En **Entrada**, elige el dispositivo USB (se muestra el nombre que expone Android, por
+   ejemplo `Zoom G2 Four`, o simplemente `USB` si no tiene nombre) o **Micrófono**. El
+   combo solo muestra micrófono y USB.
+4. En **Salida**, elige el **Altavoz interno** (el combo no muestra Automático, ni
+   Telefonía, ni duplicados). La app nunca elige una salida USB automáticamente.
 5. Pulsa **PLAY**. Los 16 LEDs muestran el nivel de entrada y la línea **Ruta real** indica
    la entrada y la salida que Android está usando de verdad.
 6. Pulsa **STOP** para terminar. La escucha se detiene si sales de la app o si se desconecta
@@ -137,15 +140,16 @@ APK a `dist/` y lo publica en GitHub Pages. El resultado queda en
 `https://fraguio.com/soundrelay/soundrelay.apk` y la portada de descarga en
 `https://fraguio.com/soundrelay/`.
 
-El enlace **SoundRelay** de la portada de `fraguio.com` apunta directamente al APK para que
-un toque inicie la descarga; la página `/soundrelay/` también la lanza automáticamente y
-ofrece un botón como alternativa.
+En `fraguio.com`, la entrada **MOBILE APPS** lleva a `https://fraguio.com/mobile-apps/`,
+donde **SOUNDRELAY (ANDROID)** enlaza directamente al APK. La página `/soundrelay/`
+también inicia la descarga automáticamente como alternativa.
 
 ## Pruebas
 
-- 5 pruebas unitarias JVM (`cd android && ./gradlew testDebugUnitTest`):
-  detección del Zoom por nombre, prioridad Zoom > USB > resto, salida automática solo del
-  altavoz interno (nunca USB/Zoom), orden de los selectores y formato de etiquetas/dB.
+- 7 pruebas unitarias JVM (`cd android && ./gradlew testDebugUnitTest`):
+  filtrado de entradas (solo micrófono y USB, sin duplicados), etiquetas de dispositivo
+  detectado (sin inventar Zoom), filtrado de salidas (sin Telefonía ni duplicados),
+  elección por defecto, orden de los selectores y formato de dB/muestreo.
 
 ## Privacidad
 

@@ -33,12 +33,13 @@ import java.util.concurrent.RejectedExecutionException;
 /**
  * Pantalla única de SoundRelay.
  *
- * Captura la entrada USB (Zoom G2 Four) y la reproduce por el altavoz interno
- * usando AudioRecord/AudioTrack con setPreferredDevice, sin depender de un
- * navegador. No guarda ni envía audio.
+ * Convierte una entrada de audio USB (o el micrófono) en sonido por el
+ * altavoz interno usando AudioRecord/AudioTrack con setPreferredDevice, sin
+ * depender de un navegador. No guarda ni envía audio.
  */
 public final class MainActivity extends Activity implements AudioRelayEngine.Listener {
     private static final int REQUEST_RECORD_AUDIO = 1001;
+    private static final int NO_SELECTION = Integer.MIN_VALUE;
 
     private static final String TONE_IDLE = "idle";
     private static final String TONE_OK = "ok";
@@ -59,7 +60,6 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
     private View statusLed;
     private TextView bannerView;
     private TextView levelDb;
-    private TextView routeText;
     private LevelMeterView levelMeter;
 
     private final List<AudioDeviceDescriptor> inputDescriptors = new ArrayList<>();
@@ -69,8 +69,8 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
     private final List<DeviceOption> inputOptions = new ArrayList<>();
     private final List<DeviceOption> outputOptions = new ArrayList<>();
 
-    private int selectedInputId = -1; // -1 = automático
-    private int selectedOutputId = -1; // -1 = automático
+    private int selectedInputId = NO_SELECTION;
+    private int selectedOutputId = NO_SELECTION;
     private int activeInputId = -1;
 
     private boolean listening = false;
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
     private boolean restoringSpinners = false;
 
     private String chip = "Sin detectar";
-    private String detail = "Conecta el Zoom por USB-C.";
+    private String detail = "Conecta una entrada USB.";
     private String tone = TONE_IDLE;
     private String banner = "";
     private boolean bannerOpensSettings = false;
@@ -91,6 +91,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
 
     private AudioDeviceInfo routedInput;
     private AudioDeviceInfo routedOutput;
+    private String routeWarningText = "";
 
     private AudioFocusRequest focusRequest;
     private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
@@ -128,7 +129,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
                 }
                 if (activeInputRemoved) {
                     stopListening("disconnect");
-                    setBanner("Entrada desconectada. Vuelve a conectar el Zoom por USB-C y pulsa PLAY.");
+                    setBanner("Entrada desconectada. Vuelve a conectar el dispositivo USB y pulsa PLAY.");
                     chip = "Sin entrada";
                     detail = "La entrada de audio se ha desconectado.";
                     tone = TONE_BAD;
@@ -170,7 +171,6 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         statusLed = findViewById(R.id.statusLed);
         bannerView = findViewById(R.id.banner);
         levelDb = findViewById(R.id.levelDb);
-        routeText = findViewById(R.id.routeText);
         levelMeter = findViewById(R.id.levelMeter);
 
         inputSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -179,7 +179,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
                 if (restoringSpinners) return;
                 if (position < 0 || position >= inputOptions.size()) return;
                 DeviceOption option = inputOptions.get(position);
-                selectedInputId = option.device == null ? -1 : option.device.id;
+                selectedInputId = option.device == null ? NO_SELECTION : option.device.id;
                 if (!listening && !starting && !stopping) {
                     clearTransientBanner();
                     updateIdleStatus();
@@ -198,7 +198,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
                 if (restoringSpinners) return;
                 if (position < 0 || position >= outputOptions.size()) return;
                 DeviceOption option = outputOptions.get(position);
-                selectedOutputId = option.device == null ? -1 : option.device.id;
+                selectedOutputId = option.device == null ? NO_SELECTION : option.device.id;
             }
 
             @Override
@@ -334,21 +334,21 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         }
 
         inputDescriptors.clear();
-        inputDescriptors.addAll(DeviceSelector.sortInputs(rawInputs));
+        inputDescriptors.addAll(DeviceSelector.sortInputs(DeviceSelector.filterInputs(rawInputs)));
         outputDescriptors.clear();
-        outputDescriptors.addAll(DeviceSelector.sortOutputs(rawOutputs));
+        outputDescriptors.addAll(DeviceSelector.sortOutputs(DeviceSelector.filterOutputs(rawOutputs)));
         inputDevicesById.clear();
         inputDevicesById.putAll(newInputsById);
         outputDevicesById.clear();
         outputDevicesById.putAll(newOutputsById);
 
-        if (selectedInputId != -1
-                && DeviceSelector.findById(inputDescriptors, selectedInputId) == null) {
-            selectedInputId = -1;
+        if (DeviceSelector.findById(inputDescriptors, selectedInputId) == null) {
+            AudioDeviceDescriptor defaultInput = DeviceSelector.selectDefaultInput(inputDescriptors);
+            selectedInputId = defaultInput == null ? NO_SELECTION : defaultInput.id;
         }
-        if (selectedOutputId != -1
-                && DeviceSelector.findById(outputDescriptors, selectedOutputId) == null) {
-            selectedOutputId = -1;
+        if (DeviceSelector.findById(outputDescriptors, selectedOutputId) == null) {
+            AudioDeviceDescriptor defaultOutput = DeviceSelector.selectDefaultOutput(outputDescriptors);
+            selectedOutputId = defaultOutput == null ? NO_SELECTION : defaultOutput.id;
         }
 
         rebuildSpinners();
@@ -361,10 +361,11 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
     private void rebuildSpinners() {
         restoringSpinners = true;
         inputOptions.clear();
-        DeviceOption inputAuto = inputAutoOption();
-        inputOptions.add(inputAuto);
         for (AudioDeviceDescriptor device : inputDescriptors) {
-            inputOptions.add(new DeviceOption(device, DeviceSelector.menuLabel(device)));
+            inputOptions.add(new DeviceOption(device, DeviceSelector.inputMenuLabel(device)));
+        }
+        if (inputOptions.isEmpty()) {
+            inputOptions.add(new DeviceOption(null, "Sin entradas"));
         }
         ArrayAdapter<DeviceOption> inputAdapter = new ArrayAdapter<>(
                 this, R.layout.item_spinner_selected, inputOptions);
@@ -373,9 +374,11 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         inputSpinner.setSelection(findOptionPosition(inputOptions, selectedInputId), false);
 
         outputOptions.clear();
-        outputOptions.add(outputAutoOption());
         for (AudioDeviceDescriptor device : outputDescriptors) {
-            outputOptions.add(new DeviceOption(device, DeviceSelector.menuLabel(device)));
+            outputOptions.add(new DeviceOption(device, DeviceSelector.outputMenuLabel(device)));
+        }
+        if (outputOptions.isEmpty()) {
+            outputOptions.add(new DeviceOption(null, "Sin salidas"));
         }
         ArrayAdapter<DeviceOption> outputAdapter = new ArrayAdapter<>(
                 this, R.layout.item_spinner_selected, outputOptions);
@@ -385,25 +388,9 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         inputSpinner.post(() -> restoringSpinners = false);
     }
 
-    private DeviceOption inputAutoOption() {
-        AudioDeviceDescriptor auto = DeviceSelector.selectAutoInput(inputDescriptors);
-        String label = auto == null
-                ? "Automático · Zoom USB"
-                : "Automático · " + DeviceSelector.menuLabel(auto);
-        return new DeviceOption(null, label);
-    }
-
-    private DeviceOption outputAutoOption() {
-        AudioDeviceDescriptor auto = DeviceSelector.selectAutoOutput(outputDescriptors);
-        String label = auto == null
-                ? "Automático · altavoz interno"
-                : "Automático · " + DeviceSelector.menuLabel(auto);
-        return new DeviceOption(null, label);
-    }
-
     private static int findOptionPosition(List<DeviceOption> options, int selectedId) {
-        if (selectedId == -1) return 0;
-        for (int i = 1; i < options.size(); i += 1) {
+        if (selectedId == NO_SELECTION) return 0;
+        for (int i = 0; i < options.size(); i += 1) {
             DeviceOption option = options.get(i);
             if (option.device != null && option.device.id == selectedId) return i;
         }
@@ -411,17 +398,13 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
     }
 
     private AudioDeviceDescriptor resolvedInput() {
-        if (selectedInputId != -1) {
-            return DeviceSelector.findById(inputDescriptors, selectedInputId);
-        }
-        return DeviceSelector.selectAutoInput(inputDescriptors);
+        if (selectedInputId == NO_SELECTION) return null;
+        return DeviceSelector.findById(inputDescriptors, selectedInputId);
     }
 
     private AudioDeviceDescriptor resolvedOutput() {
-        if (selectedOutputId != -1) {
-            return DeviceSelector.findById(outputDescriptors, selectedOutputId);
-        }
-        return DeviceSelector.selectAutoOutput(outputDescriptors);
+        if (selectedOutputId == NO_SELECTION) return null;
+        return DeviceSelector.findById(outputDescriptors, selectedOutputId);
     }
 
     private void updateIdleStatus() {
@@ -436,21 +419,26 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         if (input == null) {
             if (inputDescriptors.isEmpty()) {
                 chip = "Sin entradas";
-                detail = "Conecta el Zoom por USB-C.";
+                detail = "Conecta una entrada USB.";
             } else {
                 chip = "No detectado";
-                detail = "Conecta el Zoom por USB-C.";
+                detail = "Elige una entrada.";
             }
             tone = TONE_BAD;
             return;
         }
-        if (DeviceSelector.isZoom(input)) {
+        if (DeviceSelector.isUsb(input)) {
             chip = "Detectado";
-            detail = "Listo para escuchar.";
+            if (DeviceSelector.isZoom(input)) {
+                detail = "Entrada USB: " + DeviceSelector.displayName(input);
+            } else {
+                String label = DeviceSelector.inputMenuLabel(input);
+                detail = "USB".equals(label) ? "Entrada USB lista." : "Entrada USB: " + label;
+            }
             tone = TONE_OK;
-        } else if (DeviceSelector.isUsb(input)) {
+        } else if (DeviceSelector.isBuiltInMic(input)) {
             chip = "Detectado";
-            detail = "Entrada USB: " + DeviceSelector.displayName(input);
+            detail = "Micrófono listo.";
             tone = TONE_OK;
         } else {
             chip = "Otra entrada";
@@ -469,18 +457,18 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         AudioDeviceDescriptor inputDesc = resolvedInput();
         if (inputDesc == null) {
             chip = "No detectado";
-            detail = "Conecta el Zoom por USB-C.";
+            detail = "Conecta una entrada USB.";
             tone = TONE_BAD;
-            setBanner("No se detecta ninguna entrada USB. Conecta el Zoom G2 Four por USB-C.");
+            setBanner("No se detecta ninguna entrada de audio. Conecta un dispositivo USB o elige el micrófono.");
             render();
             return;
         }
         AudioDeviceDescriptor outputDesc = resolvedOutput();
         if (outputDesc == null) {
             chip = "Sin altavoz";
-            detail = "No se encontró el altavoz interno del teléfono.";
+            detail = "No se encontró una salida de audio.";
             tone = TONE_BAD;
-            setBanner("No se encontró el altavoz interno del teléfono. Elige una salida manualmente.");
+            setBanner("No se encontró ninguna salida de audio disponible.");
             render();
             return;
         }
@@ -538,7 +526,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
                     detail = "En directo · " + DeviceSelector.formatSampleRate(activeSampleRate)
                             + " · " + (activeChannels == 2 ? "2 canales" : "1 canal");
                     tone = TONE_LIVE;
-                    updateRouteSummary();
+                    updateRouteWarning();
                     render();
                 });
             } catch (Exception error) {
@@ -552,7 +540,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
                             ? "No se pudo iniciar el audio."
                             : error.getMessage();
                     chip = "No se pudo iniciar";
-                    detail = "Revisa la conexión USB del Zoom.";
+                    detail = "Revisa la conexión USB.";
                     tone = TONE_BAD;
                     setBanner(message);
                     render();
@@ -589,10 +577,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
                 if (!"focus".equals(reason)) {
                     updateIdleStatus();
                 }
-                if (!"disconnect".equals(reason) && !"focus".equals(reason)) {
-                    // El aviso de error de usuario se conserva hasta el siguiente PLAY.
-                }
-                updateRouteSummary();
+                updateRouteWarning();
                 render();
             });
         });
@@ -641,8 +626,6 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         }
     }
 
-    private String routeWarningText = "";
-
     private void setBanner(String text) {
         banner = text == null ? "" : text;
         bannerOpensSettings = false;
@@ -663,21 +646,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
         banner = "";
     }
 
-    private void updateRouteSummary() {
-        String inputName = routedInput == null
-                ? "—"
-                : DeviceSelector.displayName(descriptorOf(routedInput));
-        String outputName = routedOutput == null
-                ? "—"
-                : DeviceSelector.displayName(descriptorOf(routedOutput));
-        if (listening && routedInput != null && routedOutput != null) {
-            routeText.setText("Ruta real: " + inputName + " → " + outputName);
-        } else if (listening && routedOutput != null) {
-            routeText.setText("Ruta real: " + inputName + " → " + outputName);
-        } else {
-            routeText.setText("Ruta real: —");
-        }
-
+    private void updateRouteWarning() {
         if (listening && routedOutput != null) {
             AudioDeviceDescriptor out = descriptorOf(routedOutput);
             if (!DeviceSelector.isBuiltInSpeaker(out)) {
@@ -692,7 +661,7 @@ public final class MainActivity extends Activity implements AudioRelayEngine.Lis
     }
 
     private void render() {
-        updateRouteSummary();
+        updateRouteWarning();
         statusTitle.setText(chip);
         statusDetail.setText(detail);
         setLedTone(tone);

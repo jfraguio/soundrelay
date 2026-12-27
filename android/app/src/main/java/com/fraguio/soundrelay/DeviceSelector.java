@@ -2,31 +2,38 @@ package com.fraguio.soundrelay;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
- * Lógica pura de detección y ordenación de dispositivos.
+ * Lógica pura de detección, filtrado y ordenación de dispositivos.
  *
- * La entrada automática busca el Zoom G2 Four (por nombre o por ser USB);
- * la salida automática solo acepta el altavoz interno y nunca el Zoom, para
- * evitar realimentar el instrumento por USB.
+ * Entradas visibles: solo micrófono y dispositivos USB.
+ * Salidas visibles: sin Telefonía y sin duplicados.
+ * La salida preferida es siempre el altavoz interno; nunca se elige el USB.
  */
 public final class DeviceSelector {
 
     private DeviceSelector() {
     }
 
+    private static final Set<String> GENERIC_NAMES = new HashSet<>(Arrays.asList(
+            "unknown", "audio", "audio device", "usb", "usb audio", "usb audio device",
+            "usb device", "usb-audio", "device", "default"
+    ));
+
     public static String normalize(String value) {
         if (value == null) return "";
-        String text = Normalizer.normalize(value, Normalizer.Form.NFD)
+        return Normalizer.normalize(value, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "")
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("\\s+", " ")
                 .trim();
-        return text;
     }
 
     public static boolean isUsb(AudioDeviceDescriptor device) {
@@ -52,6 +59,20 @@ public final class DeviceSelector {
         if (device == null) return false;
         return device.type == AudioDeviceDescriptor.TYPE_BUILTIN_SPEAKER
                 || device.type == AudioDeviceDescriptor.TYPE_BUILTIN_SPEAKER_SAFE;
+    }
+
+    public static boolean isBuiltInMic(AudioDeviceDescriptor device) {
+        return device != null && device.type == AudioDeviceDescriptor.TYPE_BUILTIN_MIC;
+    }
+
+    public static boolean isTelephony(AudioDeviceDescriptor device) {
+        return device != null && device.type == AudioDeviceDescriptor.TYPE_TELEPHONY;
+    }
+
+    private static boolean hasMeaningfulName(AudioDeviceDescriptor device) {
+        if (device == null) return false;
+        String normalized = normalize(device.name);
+        return !normalized.isEmpty() && !GENERIC_NAMES.contains(normalized);
     }
 
     public static String typeLabel(int type) {
@@ -99,6 +120,31 @@ public final class DeviceSelector {
         return name;
     }
 
+    /** Etiqueta de la entrada: Micrófono, o nombre del USB si lo tiene; si no, USB. */
+    public static String inputMenuLabel(AudioDeviceDescriptor device) {
+        if (device == null) return "—";
+        if (isBuiltInMic(device)) return "Micrófono";
+        if (isUsb(device)) {
+            return hasMeaningfulName(device) ? device.name.trim() : "USB";
+        }
+        return menuLabel(device);
+    }
+
+    /** Etiqueta de la salida, sin repetir el tipo cuando ya es suficientemente claro. */
+    public static String outputMenuLabel(AudioDeviceDescriptor device) {
+        if (device == null) return "—";
+        if (isBuiltInSpeaker(device)) {
+            return hasMeaningfulName(device) ? device.name.trim() : "Altavoz interno";
+        }
+        if (isUsb(device)) {
+            if (!hasMeaningfulName(device)) return "USB";
+            return normalize(device.name).contains("usb")
+                    ? device.name.trim()
+                    : device.name.trim() + " · USB";
+        }
+        return menuLabel(device);
+    }
+
     public static String menuLabel(AudioDeviceDescriptor device) {
         if (device == null) return "—";
         String name = displayName(device);
@@ -109,8 +155,35 @@ public final class DeviceSelector {
         return name + " · " + type;
     }
 
-    /** Entrada automática: Zoom (por nombre) > cualquier USB > ninguna. */
-    public static AudioDeviceDescriptor selectAutoInput(List<AudioDeviceDescriptor> inputs) {
+    /** Deja solo micrófono y USB, sin entradas repetidas. */
+    public static List<AudioDeviceDescriptor> filterInputs(List<AudioDeviceDescriptor> inputs) {
+        List<AudioDeviceDescriptor> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (inputs == null) return result;
+        for (AudioDeviceDescriptor device : inputs) {
+            if (device == null) continue;
+            if (!isUsb(device) && !isBuiltInMic(device)) continue;
+            String key = normalize(inputMenuLabel(device));
+            if (seen.add(key)) result.add(device);
+        }
+        return result;
+    }
+
+    /** Quita Telefonía y salidas repetidas. */
+    public static List<AudioDeviceDescriptor> filterOutputs(List<AudioDeviceDescriptor> outputs) {
+        List<AudioDeviceDescriptor> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (outputs == null) return result;
+        for (AudioDeviceDescriptor device : outputs) {
+            if (device == null || isTelephony(device)) continue;
+            String key = normalize(outputMenuLabel(device));
+            if (seen.add(key)) result.add(device);
+        }
+        return result;
+    }
+
+    /** Entrada preferida por defecto: Zoom si consta su nombre > USB > micrófono. */
+    public static AudioDeviceDescriptor selectDefaultInput(List<AudioDeviceDescriptor> inputs) {
         if (inputs == null || inputs.isEmpty()) return null;
         for (AudioDeviceDescriptor device : inputs) {
             if (isZoom(device)) return device;
@@ -118,11 +191,14 @@ public final class DeviceSelector {
         for (AudioDeviceDescriptor device : inputs) {
             if (isUsb(device)) return device;
         }
-        return null;
+        for (AudioDeviceDescriptor device : inputs) {
+            if (isBuiltInMic(device)) return device;
+        }
+        return inputs.get(0);
     }
 
-    /** Salida automática: solo altavoz interno; nunca una salida USB/externa. */
-    public static AudioDeviceDescriptor selectAutoOutput(List<AudioDeviceDescriptor> outputs) {
+    /** Salida preferida por defecto: altavoz interno. */
+    public static AudioDeviceDescriptor selectDefaultOutput(List<AudioDeviceDescriptor> outputs) {
         if (outputs == null || outputs.isEmpty()) return null;
         for (AudioDeviceDescriptor device : outputs) {
             if (device.type == AudioDeviceDescriptor.TYPE_BUILTIN_SPEAKER) return device;
@@ -130,7 +206,7 @@ public final class DeviceSelector {
         for (AudioDeviceDescriptor device : outputs) {
             if (device.type == AudioDeviceDescriptor.TYPE_BUILTIN_SPEAKER_SAFE) return device;
         }
-        return null;
+        return outputs.get(0);
     }
 
     public static List<AudioDeviceDescriptor> sortInputs(List<AudioDeviceDescriptor> inputs) {
@@ -139,10 +215,10 @@ public final class DeviceSelector {
         Collections.sort(result, new Comparator<AudioDeviceDescriptor>() {
             @Override
             public int compare(AudioDeviceDescriptor a, AudioDeviceDescriptor b) {
-                int pa = isZoom(a) ? 0 : (isUsb(a) ? 1 : 2);
-                int pb = isZoom(b) ? 0 : (isUsb(b) ? 1 : 2);
+                int pa = isZoom(a) ? 0 : (isUsb(a) ? 1 : (isBuiltInMic(a) ? 2 : 3));
+                int pb = isZoom(b) ? 0 : (isUsb(b) ? 1 : (isBuiltInMic(b) ? 2 : 3));
                 if (pa != pb) return Integer.compare(pa, pb);
-                return displayName(a).compareToIgnoreCase(displayName(b));
+                return inputMenuLabel(a).compareToIgnoreCase(inputMenuLabel(b));
             }
         });
         return result;
@@ -157,7 +233,7 @@ public final class DeviceSelector {
                 int pa = isBuiltInSpeaker(a) ? 0 : (isUsb(a) ? 2 : 1);
                 int pb = isBuiltInSpeaker(b) ? 0 : (isUsb(b) ? 2 : 1);
                 if (pa != pb) return Integer.compare(pa, pb);
-                return displayName(a).compareToIgnoreCase(displayName(b));
+                return outputMenuLabel(a).compareToIgnoreCase(outputMenuLabel(b));
             }
         });
         return result;
