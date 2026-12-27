@@ -1,143 +1,154 @@
 <!doctype html>
-<html lang="es" data-theme="volca">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
-    />
-    <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#0d0b0a" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="application-name" content="SoundRelay" />
-    <meta name="apple-mobile-web-app-title" content="SoundRelay" />
-    <meta
-      name="description"
-      content="Escucha en directo por el altavoz de tu móvil el audio que llega de un Zoom G2 Four por USB-C. Todo ocurre en tu navegador."
-    />
-    <title>SoundRelay · Volca → Zoom → USB</title>
-    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./assets/icon-180.png" sizes="180x180" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./src/styles.css" />
-  </head>
-  <body>
-    <div class="stage">
-      <main class="device" aria-labelledby="app-title">
-        <section class="panel">
-          <span class="screw screw--tl" aria-hidden="true"></span>
-          <span class="screw screw--tr" aria-hidden="true"></span>
-          <span class="screw screw--bl" aria-hidden="true"></span>
-          <span class="screw screw--br" aria-hidden="true"></span>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0d0b0a" />
+  <title>SoundRelay · Descarga para Android</title>
+  <style>
+    :root {
+      --page: #090807;
+      --plate: #c9b8a2;
+      --ink: #1d1612;
+      --ink-soft: rgba(29, 22, 18, 0.72);
+      --coral: #ff5f4f;
+      --coral-deep: #a92b23;
+      --cream: #f5ead8;
+      --muted: #9b8d7c;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: radial-gradient(85% 65% at 50% 44%, #2c1d15 0%, #15100d 46%, #090807 100%);
+      color: var(--cream);
+      font-family: "Helvetica Neue", Helvetica, Arial, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .device {
+      width: min(100%, 420px);
+      padding: 10px;
+      border: 1px solid #3a312b;
+      border-radius: 20px;
+      background: linear-gradient(180deg, #201c19 0%, #12100e 55%, #0d0c0b 100%);
+      box-shadow: 0 38px 80px -28px rgba(0, 0, 0, 0.95);
+    }
+    .panel {
+      padding: 22px 20px;
+      border: 1px solid #8e7a63;
+      border-radius: 11px;
+      color: var(--ink);
+      background: linear-gradient(180deg, #d8cab6 0%, #c9b8a2 52%, #b7a389 100%);
+      text-align: center;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 0;
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .brand::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--coral);
+      box-shadow: 0 0 8px rgba(255, 95, 79, 0.8);
+    }
+    .tag {
+      margin: 6px 0 18px;
+      font: 600 9px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+    }
+    .icon {
+      width: 116px;
+      height: 116px;
+      border-radius: 26px;
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(29, 22, 18, 0.25);
+    }
+    h1 {
+      margin: 16px 0 6px;
+      font-size: 26px;
+      line-height: 1.1;
+    }
+    p {
+      margin: 0 auto;
+      max-width: 310px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--ink-soft);
+    }
+    .download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 20px;
+      min-height: 54px;
+      padding: 0 26px;
+      border: 3px solid #5e1714;
+      border-radius: 999px;
+      background: radial-gradient(circle at 35% 25%, #ff9a8c 0%, #ff5f4f 45%, #a92b23 100%);
+      color: var(--cream);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-decoration: none;
+      box-shadow: 0 10px 18px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+    }
+    .download:active { transform: translateY(1px); }
+    .note {
+      margin-top: 12px;
+      font: 500 11px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      color: var(--ink-soft);
+    }
+    .foot {
+      margin-top: 16px;
+      color: var(--muted);
+      font: 500 10px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      letter-spacing: 0.08em;
+    }
+  </style>
+</head>
+<body>
+  <main class="device">
+    <section class="panel">
+      <p class="brand">SoundRelay</p>
+      <p class="tag">VOLCA → ZOOM → USB · APP ANDROID NATIVA</p>
+      <img class="icon" src="./icon.png" width="116" height="116" alt="Icono de SoundRelay" />
+      <h1>Descargando SoundRelay…</h1>
+      <p>
+        Captura el audio del Zoom G2 Four por USB-C y lo reproduce directamente
+        por el altavoz de tu teléfono, con enrutado nativo de Android.
+      </p>
+      <a id="download" class="download" href="./soundrelay.apk" download="soundrelay.apk">
+        Descargar APK
+      </a>
+      <p class="note">
+        Si la descarga no empieza sola, pulsa el botón. Al abrir el archivo,
+        permite instalar apps de esta fuente en Android.
+      </p>
+    </section>
+  </main>
+  <footer class="foot">fraguio.com</footer>
 
-          <header class="panel__head">
-            <div class="brand">
-              <span class="brand__led" aria-hidden="true"></span>
-              <h1 id="app-title" class="brand__name">SoundRelay</h1>
-              <span class="brand__sub">USB monitor</span>
-            </div>
-            <span class="panel__tag" aria-hidden="true">Volca → Zoom → USB</span>
-          </header>
-
-          <div class="panel__grid">
-            <section id="zoom-status" class="status" aria-label="Estado del Zoom" data-tone="idle">
-              <span class="panel__label">Zoom G2 Four</span>
-              <div class="status__main">
-                <span id="zoom-led" class="status__led" data-tone="idle" aria-hidden="true"></span>
-                <span id="zoom-chip-text" class="status__title">Sin detectar</span>
-              </div>
-              <p id="zoom-detail" class="status__detail" aria-live="polite">
-                Pulsa PLAY para detectar el Zoom.
-              </p>
-            </section>
-
-            <section class="controls" aria-label="Entrada y salida de audio">
-              <div class="control">
-                <label class="panel__label" for="input-select">Entrada</label>
-                <div class="select-wrap">
-                  <select id="input-select"></select>
-                </div>
-              </div>
-              <div class="control">
-                <label class="panel__label" for="output-select">Salida</label>
-                <div class="select-wrap">
-                  <select id="output-select"></select>
-                </div>
-              </div>
-            </section>
-
-            <section class="transport" aria-label="Escucha">
-              <div class="transport__knob">
-                <button
-                  id="primary-button"
-                  class="play-knob"
-                  type="button"
-                  data-mode="start"
-                  aria-label="Iniciar escucha"
-                  aria-pressed="false"
-                >
-                  <span class="play-knob__icon" aria-hidden="true">
-                    <svg class="icon icon--play" viewBox="0 0 24 24" focusable="false">
-                      <path d="M8.6 5.2v13.6a.7.7 0 0 0 1.07.6l11-6.8a.7.7 0 0 0 0-1.2l-11-6.8a.7.7 0 0 0-1.07.6Z" />
-                    </svg>
-                    <svg class="icon icon--stop" viewBox="0 0 24 24" focusable="false">
-                      <rect x="6.5" y="6.5" width="11" height="11" rx="1.8" />
-                    </svg>
-                    <svg class="icon icon--spin" viewBox="0 0 24 24" focusable="false">
-                      <circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="34 19" />
-                    </svg>
-                  </span>
-                  <span id="primary-label" class="play-knob__label" aria-hidden="true">PLAY</span>
-                </button>
-              </div>
-              <span id="primary-caption" class="transport__caption" aria-hidden="true">Escuchar</span>
-            </section>
-          </div>
-
-          <div id="banner" class="banner" role="alert" hidden>
-            <div class="banner__text">
-              <p id="banner-title" class="banner__title"></p>
-              <p id="banner-body" class="banner__body"></p>
-            </div>
-            <button id="banner-action" class="banner__action" type="button" hidden></button>
-          </div>
-        </section>
-
-        <section class="keys" aria-label="Nivel de entrada">
-          <div class="keys__head">
-            <span>Nivel</span>
-            <span id="latency-value" title="Ruta de audio">Directa</span>
-          </div>
-          <div class="keys__row">
-            <div id="level-bars" class="meter" aria-hidden="true"></div>
-            <span id="level-db" class="meter__db">— dBFS</span>
-          </div>
-        </section>
-      </main>
-
-      <footer class="foot">
-        <span>Todo ocurre en tu navegador</span>
-        <span aria-hidden="true">·</span>
-        <a href="https://fraguio.com/" rel="noreferrer">fraguio.com</a>
-      </footer>
-
-      <section id="debug-panel" class="debug" aria-label="Diagnóstico técnico" hidden>
-        <div class="debug__head">
-          <span>Diagnóstico</span>
-          <button id="debug-copy" class="debug__copy" type="button">Copiar</button>
-        </div>
-        <pre id="debug-output" class="debug__pre" tabindex="0"></pre>
-      </section>
-    </div>
-
-    <noscript>
-      <div class="noscript">SoundRelay necesita JavaScript para capturar y reproducir audio.</div>
-    </noscript>
-
-    <script type="module" src="./src/app.js"></script>
-  </body>
+  <script>
+    window.addEventListener('load', function () {
+      var link = document.getElementById('download');
+      if (link) link.click();
+    });
+  </script>
+</body>
 </html>

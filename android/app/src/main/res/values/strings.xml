@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SoundRelay</string>
+    <string name="brand_sub">USB MONITOR</string>
+    <string name="panel_tag">VOLCA → ZOOM → USB</string>
+    <string name="status_label">ZOOM G2 FOUR</string>
+    <string name="input_label">ENTRADA</string>
+    <string name="output_label">SALIDA</string>
+    <string name="play">PLAY</string>
+    <string name="stop">STOP</string>
+    <string name="caption_idle">ESCUCHAR</string>
+    <string name="caption_live">EN DIRECTO</string>
+    <string name="meter_label">NIVEL</string>
+    <string name="meter_route_direct">DIRECTA</string>
+    <string name="meter_db_placeholder">— dBFS</string>
+    <string name="footer">Todo ocurre en tu teléfono · fraguio.com</string>
+</resources>

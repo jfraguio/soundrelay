@@ -1,7 +1,11 @@
-node_modules/
-test-results/
-playwright-report/
-blob-report/
-tests/.tmp/
 .DS_Store
 *.log
+
+# Gradle / Android
+.gradle/
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+*.iml
+.idea/

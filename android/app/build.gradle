@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.fraguio.soundrelay'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.fraguio.soundrelay'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('soundrelay-release.p12')
+            storeType 'PKCS12'
+            storePassword System.getenv('SOUNDRELAY_STORE_PASSWORD') ?: 'soundrelay'
+            keyAlias System.getenv('SOUNDRELAY_KEY_ALIAS') ?: 'soundrelay'
+            keyPassword System.getenv('SOUNDRELAY_KEY_PASSWORD') ?: 'soundrelay'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

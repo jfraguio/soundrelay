@@ -213,3 +213,19 @@ eso es exactamente la prueba decisiva.
   https://bugs.webkit.org/show_bug.cgi?id=211192
 - MDN Browser Compat Data — `AudioContext.setSinkId`,
   `HTMLMediaElement.setSinkId`, `selectAudioOutput`, `AudioSession`.
+
+## 6. Decisión final: app nativa de Android (27-12-2026)
+
+Las pruebas reales en el móvil confirmaron el límite de la web: Chrome Android no permite
+fijar una salida por stream ni seleccionar el altavoz interno como destino independiente.
+Con el Zoom conectado, la PWA seguía sin poder garantizar que el audio saliera por el
+altavoz del teléfono. Por eso SoundRelay se reescribió como aplicación nativa de Android
+(Java, sin dependencias de runtime):
+
+- `AudioRecord.setPreferredDevice()` fija la entrada USB del Zoom.
+- `AudioTrack.setPreferredDevice()` fija el altavoz interno del teléfono, de forma
+  independiente a la entrada USB.
+- `getRoutedDevice()` permite mostrar en pantalla la ruta real y avisar si el sistema no
+  aplicó el altavoz seleccionado.
+- Sin procesado ni ganancia añadida: el problema de nivel bajo se resuelve en el origen
+  (Volca/Zoom), no con un control de volumen digital.

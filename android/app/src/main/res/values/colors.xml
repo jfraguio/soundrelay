@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page">#090807</color>
+    <color name="chassis">#161412</color>
+    <color name="chassis_edge">#3a312b</color>
+    <color name="plate">#c9b8a2</color>
+    <color name="plate_hi">#d8cab6</color>
+    <color name="plate_lo">#b7a389</color>
+    <color name="ink">#1d1612</color>
+    <color name="ink_soft">#b81d1612</color>
+    <color name="ink_line">#7a1d1612</color>
+    <color name="coral">#ff5f4f</color>
+    <color name="coral_hi">#ff9a8c</color>
+    <color name="coral_deep">#a92b23</color>
+    <color name="gold">#c9a666</color>
+    <color name="cream">#f5ead8</color>
+    <color name="amber">#ffb547</color>
+    <color name="dark">#171513</color>
+    <color name="muted">#9b8d7c</color>
+    <color name="display_top">#2b2622</color>
+    <color name="display_bottom">#141210</color>
+    <color name="blue">#5b8ea8</color>
+</resources>

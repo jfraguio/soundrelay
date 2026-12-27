@@ -1,7 +1,5 @@
-name: Publicar SoundRelay en GitHub Pages
+name: Compilar SoundRelay Android y publicar en GitHub Pages
 
-# Este flujo solo se ejecuta al empujar a main o a mano desde Actions.
-# No se ha ejecutado todavía: la primera versión está pensada para probarse en local.
 on:
   push:
     branches: [main]
@@ -23,17 +21,41 @@ jobs:
       - name: Descargar el repositorio
         uses: actions/checkout@v4
 
-      - name: Preparar Node
-        uses: actions/setup-node@v4
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
         with:
-          node-version: 22
-          cache: npm
+          distribution: temurin
+          java-version: '17'
 
-      - name: Instalar dependencias de desarrollo
-        run: npm ci
+      - name: Preparar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Preparar SDK de Android
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar plataforma y build-tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Pruebas unitarias
-        run: npm test
+        run: gradle -p android testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Compilar APK firmado
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - name: Verificar APK
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --print-certs "$APK"
+          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging "$APK" | head -25
+
+      - name: Preparar sitio con el APK
+        run: |
+          mkdir -p dist
+          cp -R site/. dist/
+          cp android/app/build/outputs/apk/release/app-release.apk dist/soundrelay.apk
+          ls -lh dist/soundrelay.apk
 
       - name: Configurar Pages
         uses: actions/configure-pages@v5
@@ -41,7 +63,7 @@ jobs:
       - name: Subir el sitio estático
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist
 
   deploy:
     needs: build
