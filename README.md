@@ -22,8 +22,6 @@ sin instrucciones largas.
 
 - **Entrada** y **Salida** siempre visibles en la propia portada, como selectores oscuros
   tipo display.
-- **Volumen** de escucha de 0 a 400 % (hasta +12 dB de ganancia digital) para subir
-  señales bajas sin tocar la ecualización; se puede ajustar en caliente mientras suena.
 - Un único botón-mando **PLAY / STOP** para iniciar o detener la escucha.
 - Estado del Zoom en grande (`Sin detectar`, `Detectado`, `Escuchando`, `No detectado`…)
   con una línea de detalle.
@@ -31,7 +29,7 @@ sin instrucciones largas.
   latencia estimada.
 - Avisos compactos integrados en el panel cuando hace falta una acción («Usar el Zoom»,
   «Probar igualmente», «Volver a detectar», «Reintentar»…).
-- Sin controles avanzados en pantalla: solo Entrada, Salida, Volumen y PLAY/STOP.
+- Sin controles avanzados en pantalla: el volumen se regula en el propio dispositivo.
 - **Instalable como PWA** en Android, iPhone/iPad y escritorio (manifest, iconos
   192/512/maskable y service worker con caché de respaldo).
 
@@ -85,12 +83,8 @@ Del diagrama de señal del manual (página 6):
   sintetizador de línea estéreo: puede saturar la entrada y, sobre todo, pasa por los
   modelos de amplificador/altavoz de guitarra y el Master EQ del patch. Eso explica que
   suene muy distinto al Volca directo.
-- **El USB va antes del mando Master del Zoom**: girar el volumen físico del G2 Four sube
-  OUTPUT/PHONES, pero no necesariamente el nivel que llega por USB. Por eso el USB puede
-  sonar bajo aunque el Zoom se oiga fuerte por sus salidas físicas.
-- SoundRelay no aplica EQ ni efectos: `fuente → ganancia (1,0 por defecto, hasta 4,0)
-  → analizador → salida`, a 44,1 kHz. El control **Volumen** permite subir hasta +12 dB
-  señales bajas; si el medidor se pone en rojo (pico > −0,5 dBFS), la señal ya satura.
+- SoundRelay no aplica EQ ni efectos: `fuente → analizador → ganancia 1,0 → salida`, a
+  44,1 kHz. Si el medidor se pone en rojo (pico > −0,5 dBFS), la señal ya viene saturada.
 
 Para conservar el timbre del Volca: conéctalo al INPUT, baja su volumen, elige un patch
 limpio o desactiva amp/cab, y vigila que el medidor no llegue a 0 dBFS.
@@ -199,7 +193,6 @@ El audio siempre se captura y reproduce en directo en el dispositivo; no se guar
 | «Micrófono bloqueado» | Permiso denegado | Icono del candado/«aA» → Micrófono → Permitir; «Volver a detectar» |
 | «No se pudo usar esa salida» | `setSinkId` rechazado | «Reintentar» o elige otra salida |
 | **Suena muy distinto al Volca** | El G2 Four aplica efectos + amp/cab + Master EQ al INPUT; el INPUT es mono de instrumento y el Volca es línea; el AUX IN no sale por USB | Volca al **INPUT**, volumen bajo, patch limpio/sin amp/cab, medidor sin rojo |
-| **Se oye muy bajo en el ordenador** | El USB del G2 Four se toma antes del mando Master, así que ese mando no sube el USB; el nivel del patch o del Volca puede ser bajo | Sube **Volumen** en SoundRelay (hasta 400 % / +12 dB) y el volumen del ordenador; si los LEDs llegan al rojo, baja el Volca o el patch |
 | **Se oyen dos señales (USB y micro)** | Otra pestaña/app con el micrófono abierto, o entrada seleccionada incorrecta | Cierra otras pestañas y apps; el bloqueo entre pestañas ya impide una segunda escucha; pulsa «Usar el Zoom» si aparece |
 | Latencia alta o eco | Bluetooth, app en segundo plano, ruta `<audio>` en iPhone | Sin Bluetooth; cierra apps; en iPhone compara `?route=direct` |
 
@@ -214,7 +207,7 @@ diagnóstico solo aparece con `?debug=1`; la interfaz normal no lo muestra.
 
 ## Estado y verificación
 
-Versión **v0.2.2** (panel único sin modales, volumen hasta +12 dB, PWA instalable).
+Versión **v0.2.2** (panel único sin modales, PWA instalable).
 
 - **20 pruebas unitarias** (`npm test`): etiquetas Zoom/altavoz, selección de dispositivos,
   planificación de rutas por plataforma, mensajes de error y restricciones de captura.
@@ -227,7 +220,7 @@ Versión **v0.2.2** (panel único sin modales, volumen hasta +12 dB, PWA instala
   - estados de Android, iOS 26 e iOS 18, fallo de `setSinkId`, permiso denegado y
     recuperación, desconexión de entrada,
   - aviso y cambio al Zoom cuando está seleccionado el micrófono, bloqueo de una segunda
-    pestaña, salida del sistema manual, volumen en caliente con ganancia real,
+    pestaña, salida del sistema manual,
   - auditoría axe-core: sin violaciones WCAG 2.1 A/AA en reposo, escucha y aviso,
   - PWA: manifest, iconos 192/512/maskable y service worker activo.
 - Con el **ZOOM G2/G2X FOUR conectado a este Mac** se comprobó en Chrome real que
@@ -245,7 +238,7 @@ una medición acústica.
 - Sin backend, cookies, analítica ni peticiones a terceros. La CSP impide conexiones de
   red (`connect-src 'none'`).
 - El audio se procesa en memoria y nunca se graba ni se envía.
-- Solo se guardan en `localStorage` las preferencias de entrada, salida y volumen.
+- Solo se guardan en `localStorage` las preferencias de entrada y salida.
 - El service worker solo almacena en caché los archivos de la interfaz para poder abrirla
   sin conexión; nunca almacena audio.
 

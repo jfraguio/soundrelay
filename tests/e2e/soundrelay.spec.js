@@ -102,7 +102,7 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo'
   expect(diag.metrics.contextSinkId).toBe(diag.output.deviceId);
   expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
   expect(diag.metrics.trackSettings.channelCount).toBe(2);
-  expect(diag.level.db).toBeGreaterThan(-50);
+  expect(diag.level.db).toBeGreaterThan(-40);
 
   await expect(page.locator('#primary-label')).toHaveText('STOP');
   await expect(page.locator('#primary-button')).toHaveAttribute('aria-label', 'STOP · Detener escucha');
@@ -115,35 +115,6 @@ test('primer uso: detecta el Zoom, pide permiso y escucha por Web Audio directo'
   await expect(page.locator('#output-select')).toBeDisabled();
   await expect(page.locator('#banner')).toBeHidden();
   await expect(page.locator('audio')).toHaveCount(0);
-  await expect(page.locator('#volume-value')).toHaveText('100 %');
-  await expect(page.locator('#volume-range')).toBeEnabled();
-
-  // Volumen: se puede subir en caliente hasta 400 % (+12 dB) sin tocar la señal.
-  expect(diag.metrics.gainValue).toBeCloseTo(1, 1);
-  const baseDb = diag.level.db;
-  await page.locator('#volume-range').evaluate((element) => {
-    element.value = '200';
-    element.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await expect(page.locator('#volume-value')).toHaveText('200 %');
-  await page.waitForFunction(() => {
-    const data = window.soundrelayDiagnostics();
-    return Boolean(data.listening) && data.metrics.gainValue > 1.8;
-  });
-  // El medidor va después de la ganancia: debe reflejar el nivel real de salida.
-  await page.waitForFunction(
-    (previousDb) => {
-      const data = window.soundrelayDiagnostics();
-      return Boolean(data.listening) && data.level.db > previousDb + 3;
-    },
-    baseDb,
-    { timeout: 5000 },
-  );
-  diag = await getDiagnostics(page);
-  expect(diag.prefs.volume).toBeCloseTo(2, 5);
-  expect(diag.metrics.gainValue).toBeGreaterThan(1.8);
-  expect(diag.level.db).toBeGreaterThan(baseDb + 3);
-  await expect(page.locator('#volume-range')).toHaveAttribute('aria-valuetext', /200 % \(\+6,0 dB\)/);
 
   // Detener: libera pista, medidor y estado.
   await page.locator('#primary-button').click();
@@ -197,7 +168,7 @@ test('la ruta con elemento <audio> usa HTMLMediaElement.setSinkId y se detiene l
   // El contexto de Web Audio no debe estar forzado a la salida: el audio va
   // por el elemento <audio>, no por AudioContext.destination.
   expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
-  expect(diag.level.db).toBeGreaterThan(-50);
+  expect(diag.level.db).toBeGreaterThan(-40);
 
   await expect(page.locator('#primary-label')).toHaveText('STOP');
   await expect(page.locator('#latency-value')).toHaveText('Indirecta');
@@ -351,7 +322,7 @@ test('Android: indica cómo elegir «Este teléfono» y escucha por la salida de
   expect(diag.error).toBeNull();
   expect(diag.metrics.contextState).toBe('running');
   expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
-  expect(diag.level.db).toBeGreaterThan(-50);
+  expect(diag.level.db).toBeGreaterThan(-40);
   // La pista activa sí revela que es el Zoom aunque enumerateDevices no lo nombre.
   expect(diag.metrics.trackLabel).toBe('Zoom G2 Four: Audio (USB)');
   expect(diag.usingZoom).toBe(true);
@@ -415,7 +386,7 @@ test('iOS anterior a 26: bloquea el inicio, lo explica y permite probar la salid
   expect(diag.plan.sink).toBe('system');
   expect(diag.plan.limitation).toBe('ios-unsupported');
   expect(diag.metrics.contextSinkId === '' || diag.metrics.contextSinkId === 'default').toBe(true);
-  expect(diag.level.db).toBeGreaterThan(-50);
+  expect(diag.level.db).toBeGreaterThan(-40);
   await expect(page.locator('#zoom-chip-text')).toHaveText('Escuchando');
 
   await page.locator('#primary-button').click();

@@ -13,8 +13,6 @@ import { isDefaultDeviceId } from './devices.js';
 import { SoundRelayError, describeError } from './messages.js';
 
 const TARGET_SAMPLE_RATE = 44100;
-/** Ganancia máxima: 4× = +12 dB. */
-const MAX_GAIN = 4;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, Number(value) || 0));
@@ -279,12 +277,10 @@ export class SoundRelayEngine {
       analyser.maxDecibels = 0;
 
       gain = ctx.createGain();
-      gain.gain.value = clamp(opts.volume, 0, MAX_GAIN);
+      gain.gain.value = clamp(opts.volume, 0, 1);
 
-      // El analizador va después de la ganancia para que el medidor y el aviso
-      // de saturación reflejen el nivel real que sale hacia el altavoz.
-      source.connect(gain);
-      gain.connect(analyser);
+      source.connect(analyser);
+      analyser.connect(gain);
 
       if (opts.engine === 'element') {
         if (opts.sink === 'selected' && !opts.outputId) {
@@ -293,7 +289,7 @@ export class SoundRelayEngine {
         if (!dest) {
           throw new SoundRelayError('PLAYBACK_FAILED', 'No se pudo preparar la salida de audio.');
         }
-        analyser.connect(dest);
+        gain.connect(dest);
         stage = 'playback';
         try {
           await prePlay;
@@ -329,7 +325,7 @@ export class SoundRelayEngine {
             );
           }
         }
-        analyser.connect(ctx.destination);
+        gain.connect(ctx.destination);
       }
 
       // Asegura que el contexto esté corriendo (autoplay policy, iOS, etc.).
@@ -428,7 +424,7 @@ export class SoundRelayEngine {
   }
 
   setVolume(volume) {
-    const value = clamp(volume, 0, MAX_GAIN);
+    const value = clamp(volume, 0, 1);
     const session = this.session;
     if (!session?.gain) return;
     const now = session.ctx.currentTime;
@@ -490,7 +486,6 @@ export class SoundRelayEngine {
       sampleRate: ctx.sampleRate,
       baseLatency: Number.isFinite(ctx.baseLatency) ? ctx.baseLatency : null,
       outputLatency: Number.isFinite(ctx.outputLatency) ? ctx.outputLatency : null,
-      gainValue: session.gain ? Number(session.gain.gain.value) : null,
       contextSinkId: sinkIdToString(ctx.sinkId),
       elementSinkId: audio ? sinkIdToString(audio.sinkId) : null,
       elementPaused: audio ? Boolean(audio.paused) : null,
