@@ -72,20 +72,61 @@ Del diagrama de señal del manual (página 6):
 
 Evidencia y fuentes en [docs/INVESTIGACION.md](docs/INVESTIGACION.md).
 
-## Compilar en local
+## Compilar y probar en local (macOS)
 
-Requisitos: JDK 17, Android SDK con `platforms;android-35` y `build-tools;35.0.0`, y
-Gradle 8.9 (o usar el workflow de GitHub Actions, que lo prepara todo).
+### Opción recomendada: Android Studio
 
 ```bash
-export ANDROID_HOME="$HOME/Android/Sdk"   # o la ruta de tu SDK
-gradle -p android testDebugUnitTest
-gradle -p android assembleRelease
-# APK: android/app/build/outputs/apk/release/app-release.apk
+brew install --cask android-studio
+open -a "Android Studio"
 ```
 
-La firma usa `android/app/soundrelay-release.p12` con contraseña y alias `soundrelay`.
-Se pueden sobrescribir con las variables `SOUNDRELAY_STORE_PASSWORD`,
+1. En el asistente de Android Studio, instala el SDK de Android (API 35 y
+   Build-Tools 35.0.0).
+2. Abre la carpeta **`android/`** del repositorio (no la raíz): es el proyecto Gradle.
+3. Conecta el móvil con **Depuración USB** activada o, si el puerto USB-C está ocupado
+   por el Zoom, usa **Depuración inalámbrica** (Ajustes → Opciones de desarrollador →
+   Depuración inalámbrica → Vincular dispositivo con código).
+4. Selecciona el dispositivo en la barra superior y pulsa **Run** (▶).
+
+### Línea de comandos
+
+Android Studio incluye el JDK y el SDK. Apunta las variables a esa instalación:
+
+```bash
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+cd android
+./gradlew testDebugUnitTest      # pruebas unitarias
+./gradlew assembleDebug          # APK de depuración
+./gradlew installDebug           # instalar en el móvil conectado por adb
+```
+
+APK de depuración: `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+También puedes instalar manualmente:
+
+```bash
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+> El APK de depuración va firmado con otra clave distinta al APK publicado. Si tienes
+> instalada la versión de fraguio.com, desinstálala antes de instalar el `debug`; o
+> compila la versión release con `./gradlew assembleRelease` (misma clave del proyecto)
+> para actualizar encima sin desinstalar.
+
+Para ver información de ejecución en el móvil: `adb logcat` o el panel **Logcat** de
+Android Studio. Si Android Studio no reconoce la ruta del SDK, crea
+`android/local.properties` con `sdk.dir=/Users/fraguio/Library/Android/sdk` (no se sube
+al repositorio).
+
+Sin Android Studio también sirve cualquier JDK 17 + Android SDK con
+`platforms;android-35` y `build-tools;35.0.0`; el wrapper descarga Gradle 8.9 solo.
+
+### Firma
+
+La firma release usa `android/app/soundrelay-release.p12` con contraseña y alias
+`soundrelay`. Se pueden sobrescribir con las variables `SOUNDRELAY_STORE_PASSWORD`,
 `SOUNDRELAY_KEY_ALIAS` y `SOUNDRELAY_KEY_PASSWORD`.
 
 ### Publicación
@@ -102,7 +143,7 @@ ofrece un botón como alternativa.
 
 ## Pruebas
 
-- 5 pruebas unitarias JVM (`gradle -p android testDebugUnitTest`):
+- 5 pruebas unitarias JVM (`cd android && ./gradlew testDebugUnitTest`):
   detección del Zoom por nombre, prioridad Zoom > USB > resto, salida automática solo del
   altavoz interno (nunca USB/Zoom), orden de los selectores y formato de etiquetas/dB.
 
