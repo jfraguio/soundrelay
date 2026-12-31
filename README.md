@@ -21,8 +21,13 @@ La app nativa usa las APIs de audio de Android:
   `AudioRecord.setPreferredDevice()`.
 - **Salida:** `AudioTrack` reproduce ese mismo PCM en el altavoz interno seleccionado con
   `AudioTrack.setPreferredDevice()`.
-- **Sin procesado:** PCM de 16 bits, 44,1 kHz (o 48 kHz si el teléfono no acepta 44,1),
+- **Sin procesado:** PCM de 16 bits, a la frecuencia nativa de salida del teléfono
+  (normalmente 48 kHz; 44,1 kHz como alternativa, la frecuencia nativa del G2 Four),
   estéreo (o mono como alternativa), ganancia unidad, sin EQ ni efectos.
+- **Baja latencia:** modo de rendimiento de baja latencia de `AudioTrack` (Android 8+),
+  fuente `UNPROCESSED`, bloques de 256 muestras, búferes mínimos sin duplicar, hilo con
+  prioridad de audio urgente y preferencia por la frecuencia nativa del teléfono para
+  evitar el remuestreo del mezclador.
 - La app muestra la **ruta real** que confirma Android (`getRoutedDevice()`) y avisa si la
   salida no está llegando al altavoz interno.
 
@@ -70,8 +75,8 @@ Del diagrama de señal del manual (página 6):
   conservar el timbre del Volca: conéctalo al INPUT con volumen bajo, elige un patch limpio
   o desactiva amp/cab y vigila que el medidor no llegue a 0 dBFS.
 - SoundRelay no aplica ganancia, EQ ni efectos: `entrada → AudioRecord → AudioTrack →
-  altavoz`, a 44,1 kHz. Si el medidor se pone en rojo (pico > −0,5 dBFS), la señal ya viene
-  saturada desde el Zoom o el Volca.
+  altavoz`, a 48 kHz (o 44,1 kHz si el teléfono no acepta 48 kHz). Si el medidor se pone en
+  rojo (pico > −0,5 dBFS), la señal ya viene saturada desde el Zoom o el Volca.
 
 Evidencia y fuentes en [docs/INVESTIGACION.md](docs/INVESTIGACION.md).
 

@@ -3,11 +3,14 @@ package com.fraguio.soundrelay;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.os.SystemClock;
 
 import java.io.IOException;
@@ -48,7 +51,8 @@ public final class AudioRelayEngine {
             MediaRecorder.AudioSource.UNPROCESSED,
             MediaRecorder.AudioSource.MIC,
     };
-    private static final int CHUNK_FRAMES = 512;
+    // Bloques pequeños (5,3 ms a 48 kHz) para reducir el búfer mínimo de ida y vuelta.
+    private static final int CHUNK_FRAMES = 256;
 
     private final Listener listener;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -81,9 +85,12 @@ public final class AudioRelayEngine {
 
         IOException lastError = null;
 
-        // 44,1 kHz es la frecuencia nativa del G2 Four; se prueban 48 kHz,
-        // estéreo y mono como alternativas si el teléfono no acepta la combinación.
-        for (int rate : SAMPLE_RATES) {
+        // Se intenta primero la frecuencia nativa de salida del teléfono (en la
+        // mayoría de Androids modernos 48 kHz) para evitar el remuestreo del
+        // mezclador y optar a la ruta rápida de baja latencia. 44,1 kHz es la
+        // frecuencia nativa del G2 Four y queda como alternativa; también se
+        // prueba estéreo y mono por si el teléfono no acepta la combinación.
+        for (int rate : sampleRatesForDevice()) {
             for (int channelCount = 2; channelCount >= 1; channelCount -= 1) {
                 int inMask = channelCount == 2
                         ? AudioFormat.CHANNEL_IN_STEREO
@@ -99,8 +106,10 @@ public final class AudioRelayEngine {
                 if (recordMin <= 0 || trackMin <= 0) continue;
 
                 int chunkBytes = CHUNK_FRAMES * channelCount * 2;
-                int recordBufferBytes = Math.max(recordMin * 2, chunkBytes * 2);
-                int trackBufferBytes = Math.max(trackMin * 2, chunkBytes * 2);
+                // Sin duplicar los mínimos: cuanto menor es el búfer encolado,
+                // menor es el retardo percibido entre la pulsación y el sonido.
+                int recordBufferBytes = Math.max(recordMin, chunkBytes * 2);
+                int trackBufferBytes = Math.max(trackMin, chunkBytes * 2);
 
                 for (int source : SOURCES) {
                     AudioRecord candidateRecord = null;
@@ -132,17 +141,25 @@ public final class AudioRelayEngine {
                                 .setChannelMask(outMask)
                                 .build();
 
-                        AudioAttributes attributes = new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build();
+                        AudioAttributes.Builder attributesBuilder =
+                                new AudioAttributes.Builder()
+                                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            attributesBuilder.setFlags(AudioAttributes.FLAG_LOW_LATENCY);
+                        }
+                        AudioAttributes attributes = attributesBuilder.build();
 
-                        candidateTrack = new AudioTrack.Builder()
+                        AudioTrack.Builder trackBuilder = new AudioTrack.Builder()
                                 .setAudioAttributes(attributes)
                                 .setAudioFormat(outputFormat)
                                 .setBufferSizeInBytes(trackBufferBytes)
-                                .setTransferMode(AudioTrack.MODE_STREAM)
-                                .build();
+                                .setTransferMode(AudioTrack.MODE_STREAM);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            trackBuilder.setPerformanceMode(
+                                    AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
+                        }
+                        candidateTrack = trackBuilder.build();
 
                         if (candidateTrack.getState() != AudioTrack.STATE_INITIALIZED) {
                             throw new IOException("El altavoz interno no acepta esta configuración.");
@@ -198,7 +215,23 @@ public final class AudioRelayEngine {
                 : new IOException("El dispositivo no admite la captura a 44,1/48 kHz.");
     }
 
+    private static int[] sampleRatesForDevice() {
+        int nativeRate = 0;
+        try {
+            nativeRate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC);
+        } catch (Throwable ignored) {
+        }
+        if (nativeRate == SAMPLE_RATES[1]) {
+            return new int[]{SAMPLE_RATES[1], SAMPLE_RATES[0]};
+        }
+        return new int[]{SAMPLE_RATES[0], SAMPLE_RATES[1]};
+    }
+
     private void runLoop(AudioRecord activeRecord, AudioTrack activeTrack, int chunkBytes) {
+        try {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+        } catch (Throwable ignored) {
+        }
         int chunkSamples = Math.max(1, chunkBytes / 2);
         short[] buffer = new short[chunkSamples];
         long lastLevelAt = 0L;
